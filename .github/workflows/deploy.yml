@@ -27,6 +27,11 @@ jobs:
     outputs:
       changed: ${{ steps.mark.outputs.changed }}
     steps:
+      - name: Get this repository (Regional launcher in app/)
+        uses: actions/checkout@v4
+        with:
+          path: self
+
       - name: Get the source code (Phnom Penh portal, main)
         uses: actions/checkout@v4
         with:
@@ -43,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .published
-          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('.github/workflows/deploy.yml') }}
+          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('self/.github/workflows/deploy.yml', 'self/app/**') }}
 
       - name: Decide
         id: mark
@@ -77,6 +82,9 @@ jobs:
           node tests/static_guards.cjs
           npm run build
           cp dist/index.html dist/404.html
+          # Regional Merchant Visit launcher (clean link, home-screen icon, KHQR reader) at .../app/
+          cp -r ../self/app dist/app
+          test -f dist/app/index.html && test -f dist/app/reader/zxing_reader.wasm
 
       - name: Setup Pages
         if: steps.mark.outputs.changed == 'true'

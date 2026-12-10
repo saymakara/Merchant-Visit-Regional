@@ -14,3 +14,11 @@ This repository publishes the **Regional** edition of the Merchant Visit portal.
    - `REGIONAL_SUPABASE_URL`: the Regional project URL (`https://<project-ref>.supabase.co`).
    - `REGIONAL_SUPABASE_KEY`: the Regional **publishable** key (`sb_publishable_…`). Never use the secret or service_role key.
 3. **Actions:** run the workflow once.
+
+## Regional Merchant Visit app link (launcher)
+
+`app/` is the Regional Merchant Visit launcher, published at `…/Merchant-Visit-Regional/app/`. It opens the Regional Apps Script form without Google's banner, gives the phone a home-screen icon, and holds the KHQR reader.
+
+- `app/config.js` holds the Regional Web app link (ends with `/exec`).
+- After any change in `app/`, raise `VERSION` in `app/sw.js` by one.
+- Never put tokens, PINs, staff lists or merchant data in this public repository.
