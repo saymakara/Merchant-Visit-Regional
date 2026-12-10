@@ -2,7 +2,7 @@
 
 This repository publishes the **Regional** edition of the Merchant Visit portal.
 
-- The code comes from `saymakara/POS-and-SB-Stock-Inventory` (branch `main`); nothing is copied here.
+- The code comes from `saymakara/POS-and-SB-Stock-Inventory` (branch `regional`, kept apart from the Phnom Penh `main`); nothing is copied here.
 - It is built with `VITE_EDITION=REGIONAL`: Merchant Deployment, Merchant History, Stock Inventory, SIM Cards, Stock Requests and Branch Codes are left out.
 - It uses the Regional Supabase project, so Regional data is kept separate from Phnom Penh.
 - Every 30 minutes the workflow checks for new source code and republishes. **Actions › Build and publish the Regional portal › Run workflow** publishes at once.
