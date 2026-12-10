@@ -1,0 +1,101 @@
+name: Build and publish the Regional portal
+
+# The Regional portal is built from the same source code as the Phnom Penh portal
+# (saymakara/POS-and-SB-Stock-Inventory, branch main) with VITE_EDITION=REGIONAL, which leaves out the stock pages,
+# and with the Regional Supabase project. Every 30 minutes this checks for new source code and publishes it;
+# "Run workflow" publishes at once.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.mark.outputs.changed }}
+    steps:
+      - name: Get the source code (Phnom Penh portal, main)
+        uses: actions/checkout@v4
+        with:
+          repository: saymakara/POS-and-SB-Stock-Inventory
+          ref: main
+          path: src-repo
+
+      - name: Source version
+        id: sha
+        run: echo "sha=$(git -C src-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Already published this version?
+        id: seen
+        uses: actions/cache@v4
+        with:
+          path: .published
+          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('.github/workflows/deploy.yml') }}
+
+      - name: Decide
+        id: mark
+        run: |
+          if [ "${{ steps.seen.outputs.cache-hit }}" = "true" ] && [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; echo "No new source code: nothing to publish."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"; mkdir -p .published; echo "${{ steps.sha.outputs.sha }}" > .published/sha
+          fi
+
+      - name: Setup Node.js
+        if: steps.mark.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install, check and build (Regional)
+        if: steps.mark.outputs.changed == 'true'
+        working-directory: src-repo
+        env:
+          VITE_EDITION: REGIONAL
+          VITE_SUPABASE_URL: ${{ vars.REGIONAL_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.REGIONAL_SUPABASE_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.REGIONAL_SUPABASE_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "Set the repository variables REGIONAL_SUPABASE_URL and REGIONAL_SUPABASE_KEY (Settings > Secrets and variables > Actions > Variables)."; exit 1
+          fi
+          npm ci --legacy-peer-deps
+          npm run typecheck
+          node tests/static_guards.cjs
+          npm run build
+          cp dist/index.html dist/404.html
+
+      - name: Setup Pages
+        if: steps.mark.outputs.changed == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        if: steps.mark.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: src-repo/dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
