@@ -1,7 +1,7 @@
 name: Build and publish the Regional portal
 
 # The Regional portal is built from the same source code as the Phnom Penh portal
-# (saymakara/POS-and-SB-Stock-Inventory, branch main) with VITE_EDITION=REGIONAL, which leaves out the stock pages,
+# (saymakara/POS-and-SB-Stock-Inventory, branch `regional`) with VITE_EDITION=REGIONAL, which leaves out the stock pages,
 # and with the Regional Supabase project. Every 30 minutes this checks for new source code and publishes it;
 # "Run workflow" publishes at once.
 
@@ -32,11 +32,11 @@ jobs:
         with:
           path: self
 
-      - name: Get the source code (Phnom Penh portal, main)
+      - name: Get the source code (branch regional: the Regional work, kept apart from the Phnom Penh main)
         uses: actions/checkout@v4
         with:
           repository: saymakara/POS-and-SB-Stock-Inventory
-          ref: main
+          ref: regional
           path: src-repo
 
       - name: Source version
