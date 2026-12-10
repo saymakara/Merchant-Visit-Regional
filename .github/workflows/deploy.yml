@@ -32,7 +32,7 @@ jobs:
         with:
           path: self
 
-      - name: Get the source code (branch regional: the Regional work, kept apart from the Phnom Penh main)
+      - name: Get the source code (branch regional - the Regional work, kept apart from the Phnom Penh main)
         uses: actions/checkout@v4
         with:
           repository: saymakara/POS-and-SB-Stock-Inventory
