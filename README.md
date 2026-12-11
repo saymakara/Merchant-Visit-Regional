@@ -1,11 +1,42 @@
-# Merchant Visit Portal – Regional
+<div align="center">
 
-This repository publishes the **Regional** edition of the Merchant Visit portal.
+# Regional Management Portal
 
-- The code comes from `saymakara/POS-and-SB-Stock-Inventory` (branch `regional`, kept apart from the Phnom Penh `main`); nothing is copied here.
-- It is built with `VITE_EDITION=REGIONAL`: Merchant Deployment, Merchant History, Stock Inventory, SIM Cards, Stock Requests and Branch Codes are left out.
-- It uses the Regional Supabase project, so Regional data is kept separate from Phnom Penh.
-- Every 30 minutes the workflow checks for new source code and republishes. **Actions › Build and publish the Regional portal › Run workflow** publishes at once.
+**Merchant Support operations for the Regional (provincial) branches**
+
+Field-work review · KPI performance · Staff directory · Merchant Visit app launcher
+
+[![Build and publish the Regional portal](https://github.com/saymakara/Merchant-Visit-Regional/actions/workflows/deploy.yml/badge.svg)](https://github.com/saymakara/Merchant-Visit-Regional/actions/workflows/deploy.yml)
+
+</div>
+
+---
+
+## Live links
+
+| | Website |
+|---|---|
+| **Regional portal** | **[saymakara.github.io/Merchant-Visit-Regional](https://saymakara.github.io/Merchant-Visit-Regional/)** |
+| **Regional Merchant Visit app** (launcher) | **[saymakara.github.io/Merchant-Visit-Regional/app](https://saymakara.github.io/Merchant-Visit-Regional/app/)** |
+| Phnom Penh portal (separate) | [saymakara.github.io/POS-and-SB-Stock-Inventory](https://saymakara.github.io/POS-and-SB-Stock-Inventory/) |
+
+> Internal application. Access requires a staff account; every rule is enforced by the database.
+
+## How it works
+
+| | |
+|---|---|
+| **Source code** | [`saymakara/POS-and-SB-Stock-Inventory`](https://github.com/saymakara/POS-and-SB-Stock-Inventory), branch `regional`. Nothing is copied into this repository. |
+| **Edition** | Built with `VITE_EDITION=REGIONAL`. Merchant Deployment, Merchant History, Stock Inventory, SIM Cards, Stock Requests and Branch Codes are left out. |
+| **Database** | The Regional Supabase project. Regional data is fully separate from Phnom Penh. |
+| **Publishing** | Every 30 minutes the workflow checks for new source code and republishes. To publish at once: **Actions › Build and publish the Regional portal › Run workflow**. |
+
+## Repository contents
+
+```
+.github/workflows/deploy.yml   Builds the portal from the `regional` branch and publishes it with app/
+app/                           Regional Merchant Visit launcher (Telegram Mini App page, icons, KHQR reader)
+```
 
 ## One-time setup
 
@@ -15,10 +46,19 @@ This repository publishes the **Regional** edition of the Merchant Visit portal.
    - `REGIONAL_SUPABASE_KEY`: the Regional **publishable** key (`sb_publishable_…`). Never use the secret or service_role key.
 3. **Actions:** run the workflow once.
 
-## Regional Merchant Visit app link (launcher)
+## Merchant Visit launcher (`app/`)
 
-`app/` is the Regional Merchant Visit launcher, published at `…/Merchant-Visit-Regional/app/`. It opens the Regional Apps Script form without Google's banner, gives the phone a home-screen icon, and holds the KHQR reader.
+The launcher opens the Regional Apps Script form without Google's banner, gives the phone a home-screen icon and holds
+the KHQR reader. Set it as the Telegram Mini App link of the Regional bot.
 
 - `app/config.js` holds the Regional Web app link (ends with `/exec`).
-- After any change in `app/`, raise `VERSION` in `app/sw.js` by one.
+- After any change in `app/`, raise `VERSION` in `app/sw.js` by one so phones load the new files.
+
+## Security
+
+- Only the Supabase **publishable** key is used, stored as a repository variable.
 - Never put tokens, PINs, staff lists or merchant data in this public repository.
+
+## License
+
+Proprietary — Personal use. All rights reserved.
