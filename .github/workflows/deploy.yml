@@ -113,3 +113,17 @@ jobs:
           rm -rf cf-app && cp -r self/merchant-visit cf-app && cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json cf-app/
           has "$CF_APP_PROJECT" || $W pages project create "$CF_APP_PROJECT" --production-branch=main
           $W pages deploy cf-app --project-name="$CF_APP_PROJECT" --branch=main --commit-dirty=true
+          # 3) Remove every older upload, so only the two official addresses work (each upload has its own address).
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          for P in "$CF_PROJECT" "$CF_APP_PROJECT"; do
+            LIVE="$(curl -fsS -H "$AUTH" "$API/$P" | jq -r '.result.canonical_deployment.id' || true)"
+            [ -n "$LIVE" ] && [ "$LIVE" != "null" ] || { echo "::warning::$P: live upload not found, nothing removed"; continue; }
+            for ROUND in $(seq 1 20); do
+              IDS="$(curl -fsS -H "$AUTH" "$API/$P/deployments?per_page=25" | jq -r '.result[].id' | grep -vx "$LIVE" || true)"
+              [ -n "$IDS" ] || break
+              for ID in $IDS; do
+                curl -fsS -o /dev/null -X DELETE -H "$AUTH" "$API/$P/deployments/$ID?force=true" && echo "$P: removed $ID" || echo "$P: could not remove $ID"
+              done
+            done
+          done
