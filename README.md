@@ -17,7 +17,8 @@ Merchant Support operations for the Regional branches
 
 - Built automatically from the `regional` branch of `POS-and-SB-Stock-Inventory` and published to Cloudflare Pages.
 - Settings › Secrets and variables › Actions: secret `CLOUDFLARE_API_TOKEN` (renew yearly), variable `CLOUDFLARE_ACCOUNT_ID`.
-- `app/`: Merchant Visit launcher. After any change, raise `VERSION` in `app/sw.js` by one.
+- `merchant-visit/`: staff app. After any change, raise `VERSION` in `merchant-visit/sw.js` by one.
+- `merchant-visit/reader/`: KHQR scanner (ZXing, see its LICENSE.txt). Do not rename or edit.
 - Never put tokens, PINs, staff lists or merchant data in this public repository.
 
 </details>

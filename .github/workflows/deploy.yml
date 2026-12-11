@@ -27,7 +27,7 @@ jobs:
     outputs:
       changed: ${{ steps.mark.outputs.changed }}
     steps:
-      - name: Get this repository (Regional launcher in app/)
+      - name: Get this repository (Merchant Visit launcher in merchant-visit/)
         uses: actions/checkout@v4
         with:
           path: self
@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .published
-          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('self/.github/workflows/deploy.yml', 'self/app/**', 'self/cloudflare/**') }}
+          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('self/.github/workflows/deploy.yml', 'self/merchant-visit/**', 'self/.github/pages/**') }}
 
       - name: Decide
         id: mark
@@ -83,7 +83,7 @@ jobs:
           npm run build
           cp dist/index.html dist/404.html
           # Regional Merchant Visit launcher (clean link, home-screen icon, KHQR reader) at .../app/
-          cp -r ../self/app dist/app
+          cp -r ../self/merchant-visit dist/app
           test -f dist/app/index.html && test -f dist/app/reader/zxing_reader.wasm
 
       - name: Setup Pages
@@ -97,7 +97,7 @@ jobs:
           path: src-repo/dist
 
       # Also publish to Cloudflare Pages (free .pages.dev addresses): the portal to one project,
-      # the staff Merchant Visit app (app/ on its own) to another.
+      # the staff Merchant Visit app (merchant-visit/ on its own) to another.
       # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID; skipped without them.
       # continue-on-error: a Cloudflare problem never stops the GitHub Pages site from publishing.
       - name: Setup Node.js 22 (Cloudflare's upload tool needs it; the portal build above stays on Node 20)
@@ -119,7 +119,7 @@ jobs:
             echo "::notice::Cloudflare Pages skipped: add the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID."
             exit 0
           fi
-          cp self/cloudflare/_headers src-repo/dist/_headers
+          cp self/.github/pages/_headers src-repo/dist/_headers
           W="npx --yes wrangler@4.166.0"
           LIST="$($W pages project list)"
           has() { printf '%s\n' "$LIST" | grep -Eq "(^|[^a-z0-9-])$1([^a-z0-9-]|$)"; }
@@ -127,7 +127,7 @@ jobs:
           has "$CF_PROJECT" || $W pages project create "$CF_PROJECT" --production-branch=main
           $W pages deploy src-repo/dist --project-name="$CF_PROJECT" --branch=main --commit-dirty=true
           # 2) Merchant Visit app for staff (the launcher alone) at https://<CF_APP_PROJECT>.pages.dev
-          rm -rf cf-app && cp -r self/app cf-app && cp self/cloudflare/_headers cf-app/_headers
+          rm -rf cf-app && cp -r self/merchant-visit cf-app && cp self/.github/pages/_headers cf-app/_headers
           has "$CF_APP_PROJECT" || $W pages project create "$CF_APP_PROJECT" --production-branch=main
           $W pages deploy cf-app --project-name="$CF_APP_PROJECT" --branch=main --commit-dirty=true
 
