@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .published
-          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('self/.github/workflows/deploy.yml', 'self/app/**') }}
+          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('self/.github/workflows/deploy.yml', 'self/app/**', 'self/cloudflare/**') }}
 
       - name: Decide
         id: mark
@@ -95,6 +95,26 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: src-repo/dist
+
+      # Also publish the same site to Cloudflare Pages (free https://<project>.pages.dev address).
+      # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID; skipped without them.
+      # continue-on-error: a Cloudflare problem never stops the GitHub Pages site from publishing.
+      - name: Publish to Cloudflare Pages
+        if: steps.mark.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'merchant-visit-regional' }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Cloudflare Pages skipped: add the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID."
+            exit 0
+          fi
+          cp self/cloudflare/_headers src-repo/dist/_headers
+          W="npx --yes wrangler@4.166.0"
+          $W pages project list | grep -qw "$CF_PROJECT" || $W pages project create "$CF_PROJECT" --production-branch=main
+          $W pages deploy src-repo/dist --project-name="$CF_PROJECT" --branch=main --commit-dirty=true
 
   deploy:
     needs: build
