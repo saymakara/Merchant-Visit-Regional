@@ -99,6 +99,12 @@ jobs:
       # Also publish the same site to Cloudflare Pages (free https://<project>.pages.dev address).
       # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID; skipped without them.
       # continue-on-error: a Cloudflare problem never stops the GitHub Pages site from publishing.
+      - name: Setup Node.js 22 (Cloudflare's upload tool needs it; the portal build above stays on Node 20)
+        if: steps.mark.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Publish to Cloudflare Pages
         if: steps.mark.outputs.changed == 'true'
         continue-on-error: true
