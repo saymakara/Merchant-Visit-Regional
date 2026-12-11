@@ -4,12 +4,6 @@
 
 Merchant Support operations for the Regional branches
 
-<br>
-
-[![Merchant Visit](https://img.shields.io/badge/Open-Merchant%20Visit-0B3D5C?style=for-the-badge)](https://merchant-visit-regional.pages.dev/)
-&nbsp;
-[![Regional Portal](https://img.shields.io/badge/Open-Regional%20Portal-0F766E?style=for-the-badge)](https://merchant-visit-regional-portal.pages.dev/)
-
 <sub>Internal use only · Staff account required</sub>
 
 </div>
