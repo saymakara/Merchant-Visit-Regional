@@ -1,23 +1,5 @@
-/* MERCHANT VISIT ACTIVITY - LAUNCHER
-   1. Opens the Apps Script form (config.js) inside this page with Telegram's verified sign-in data.
-   2. Watches the loading: a slow or lost connection shows "Try again" instead of a blank screen.
-   3. "Use my location" (POS & Sound Box): the form runs inside Google's frames and cannot hear Telegram,
-      so it asks this page; this page asks Telegram (8.0 or later) and passes the answer back.
-   4. Light / Dark mode: the form tells this page its colours, and Telegram's top bar (the clock area) follows; wherever
-      the page runs under the clock (Telegram full-screen, Safari, Home Screen) the form's navy header grows to cover it.
-   5. While the form loads: the sign-in page's own logo breathes softly (no plain spinner), then glides into the sign-in
-      page's logo when the form is ready (an older form: it fades out).
-   6. (v16) Saves this page on the phone (sw.js) so the next open shows the logo at once, even on a weak connection.
-      Only this page's own files and Telegram's script are kept; the form itself (Google) is never stored.
-   7. (v19) One sign-in a day: some phones wipe the form's own storage when Telegram is cleared from the background, and
-      the team had to type the PIN again. The form hands its day session to this page, which keeps it for the same
-      Telegram account only (on this phone and in Telegram's Cloud Storage of this bot) and gives it back on the next
-      open. The session ends at midnight (Phnom Penh) on the server whatever happens here; Sign out removes it.
-   8. (v24) The same for KHQR failed attempts and wrong scans that are still WAITING to be sent (no internet): on iPhone,
-      clearing Telegram from the background wiped them from the form's storage before they reached the portal. The form
-      hands this page a copy of the waiting list (per staff member, for the same Telegram account only) and takes it back
-      on the next open; the copy is emptied once everything is sent. Kept on this phone and in Telegram's Cloud Storage
-      of this bot. Only that list: MIDs and the merchant name read from the QR, staff, times - no photos, no PIN. */
+/* Regional Merchant Visit launcher: opens the form (config.js) with Telegram sign-in, location, theme and
+   one-day session support. Only the launcher's own files are cached; no merchant data is stored here. */
 (function () {
   'use strict';
   var cfg = window.MV_CONFIG || {}, start = window.MV_START || { search: '', hash: '' };
