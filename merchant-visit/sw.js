@@ -1,9 +1,9 @@
 /* Regional Merchant Visit launcher cache: keeps this page's own files and Telegram's script only.
    Raise VERSION by one after any change. */
 'use strict';
-var VERSION = 'mv-regional-launcher-2';   // Regional launcher: raise by one after any change (own cache name, so it never clears the Phnom Penh launcher's copy)
+var VERSION = 'mv-regional-launcher-3';   // Regional launcher: raise by one after any change (own cache name, so it never clears the Phnom Penh launcher's copy)
 var SHELL = ['./', 'index.html', 'launcher.css', 'launcher.js', 'boot.js', 'config.js', 'manifest.webmanifest',
-  'icons/favicon-32.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png'];
+  'icons/favicon.svg', 'icons/favicon-32.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png'];
 var TG = 'https://telegram.org/js/telegram-web-app.js';
 var BASE = new URL('./', self.location).href;
 var OWN = SHELL.map(function (p) { return new URL(p, BASE).href; });
