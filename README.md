@@ -18,6 +18,8 @@ Field-work review · KPI performance · Staff directory · Merchant Visit app la
 |---|---|
 | **Regional portal** | **[saymakara.github.io/Merchant-Visit-Regional](https://saymakara.github.io/Merchant-Visit-Regional/)** |
 | **Regional Merchant Visit app** (launcher) | **[saymakara.github.io/Merchant-Visit-Regional/app](https://saymakara.github.io/Merchant-Visit-Regional/app/)** |
+| **Regional portal** (Cloudflare) | **[merchant-visit-regional.pages.dev](https://merchant-visit-regional.pages.dev/)** |
+| **Regional Merchant Visit app** (Cloudflare) | **[merchant-visit-regional.pages.dev/app](https://merchant-visit-regional.pages.dev/app/)** |
 | Phnom Penh portal (separate) | [saymakara.github.io/POS-and-SB-Stock-Inventory](https://saymakara.github.io/POS-and-SB-Stock-Inventory/) |
 
 > Internal application. Access requires a staff account; every rule is enforced by the database.
@@ -31,11 +33,25 @@ Field-work review · KPI performance · Staff directory · Merchant Visit app la
 | **Database** | The Regional Supabase project. Regional data is fully separate from Phnom Penh. |
 | **Publishing** | Every 30 minutes the workflow checks for new source code and republishes. To publish at once: **Actions › Build and publish the Regional portal › Run workflow**. |
 
+## Cloudflare Pages (second address)
+
+The same build is also published to Cloudflare Pages, free, at `https://<project>.pages.dev`. One-time setup:
+
+1. **Cloudflare › My Profile › API Tokens › Create Token › Custom token:** permission **Account › Cloudflare Pages › Edit**, for your account only. Copy the token.
+2. **This repository › Settings › Secrets and variables › Actions:**
+   - **Secrets** › `CLOUDFLARE_API_TOKEN`: the token from step 1.
+   - **Variables** › `CLOUDFLARE_ACCOUNT_ID`: the Account ID (Cloudflare dashboard › Workers & Pages, right-hand side).
+   - Optional **Variables** › `CLOUDFLARE_PAGES_PROJECT`: the project name, which becomes the address (default `merchant-visit-regional`).
+3. **Actions › Build and publish the Regional portal › Run workflow.** The first run creates the Cloudflare project.
+
+Without the secret and variable, the Cloudflare step is skipped and GitHub Pages publishes as usual.
+
 ## Repository contents
 
 ```
 .github/workflows/deploy.yml   Builds the portal from the `regional` branch and publishes it with app/
 app/                           Regional Merchant Visit launcher (Telegram Mini App page, icons, KHQR reader)
+cloudflare/_headers            Caching and security headers for the Cloudflare Pages site
 ```
 
 ## One-time setup
