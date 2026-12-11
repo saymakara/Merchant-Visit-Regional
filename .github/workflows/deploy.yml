@@ -96,7 +96,8 @@ jobs:
         with:
           path: src-repo/dist
 
-      # Also publish the same site to Cloudflare Pages (free https://<project>.pages.dev address).
+      # Also publish to Cloudflare Pages (free .pages.dev addresses): the portal to one project,
+      # the staff Merchant Visit app (app/ on its own) to another.
       # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID; skipped without them.
       # continue-on-error: a Cloudflare problem never stops the GitHub Pages site from publishing.
       - name: Setup Node.js 22 (Cloudflare's upload tool needs it; the portal build above stays on Node 20)
@@ -111,7 +112,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'merchant-visit-regional' }}
+          CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'merchant-visit-regional-portal' }}
+          CF_APP_PROJECT: ${{ vars.CLOUDFLARE_APP_PROJECT || 'merchant-visit-regional' }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::Cloudflare Pages skipped: add the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID."
@@ -119,8 +121,15 @@ jobs:
           fi
           cp self/cloudflare/_headers src-repo/dist/_headers
           W="npx --yes wrangler@4.166.0"
-          $W pages project list | grep -qw "$CF_PROJECT" || $W pages project create "$CF_PROJECT" --production-branch=main
+          LIST="$($W pages project list)"
+          has() { printf '%s\n' "$LIST" | grep -Eq "(^|[^a-z0-9-])$1([^a-z0-9-]|$)"; }
+          # 1) Portal (management system) at https://<CF_PROJECT>.pages.dev
+          has "$CF_PROJECT" || $W pages project create "$CF_PROJECT" --production-branch=main
           $W pages deploy src-repo/dist --project-name="$CF_PROJECT" --branch=main --commit-dirty=true
+          # 2) Merchant Visit app for staff (the launcher alone) at https://<CF_APP_PROJECT>.pages.dev
+          rm -rf cf-app && cp -r self/app cf-app && cp self/cloudflare/_headers cf-app/_headers
+          has "$CF_APP_PROJECT" || $W pages project create "$CF_APP_PROJECT" --production-branch=main
+          $W pages deploy cf-app --project-name="$CF_APP_PROJECT" --branch=main --commit-dirty=true
 
   deploy:
     needs: build
