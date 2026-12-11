@@ -14,13 +14,11 @@ Field-work review · KPI performance · Staff directory · Merchant Visit app la
 
 ## Live links
 
-| | Website |
-|---|---|
-| **Regional portal** | **[saymakara.github.io/Merchant-Visit-Regional](https://saymakara.github.io/Merchant-Visit-Regional/)** |
-| **Regional Merchant Visit app** (launcher) | **[saymakara.github.io/Merchant-Visit-Regional/app](https://saymakara.github.io/Merchant-Visit-Regional/app/)** |
-| **Regional portal** (Cloudflare) | **[merchant-visit-regional.pages.dev](https://merchant-visit-regional.pages.dev/)** |
-| **Regional Merchant Visit app** (Cloudflare) | **[merchant-visit-regional.pages.dev/app](https://merchant-visit-regional.pages.dev/app/)** |
-| Phnom Penh portal (separate) | [saymakara.github.io/POS-and-SB-Stock-Inventory](https://saymakara.github.io/POS-and-SB-Stock-Inventory/) |
+| | Main address (Cloudflare) | Backup address (GitHub) |
+|---|---|---|
+| **Merchant Visit app** (staff) | **[merchant-visit-regional.pages.dev](https://merchant-visit-regional.pages.dev/)** | [saymakara.github.io/Merchant-Visit-Regional/app](https://saymakara.github.io/Merchant-Visit-Regional/app/) |
+| **Regional portal** (management) | **[merchant-visit-regional-portal.pages.dev](https://merchant-visit-regional-portal.pages.dev/)** | [saymakara.github.io/Merchant-Visit-Regional](https://saymakara.github.io/Merchant-Visit-Regional/) |
+| Phnom Penh portal (separate) | [saymakara.github.io/POS-and-SB-Stock-Inventory](https://saymakara.github.io/POS-and-SB-Stock-Inventory/) | |
 
 > Internal application. Access requires a staff account; every rule is enforced by the database.
 
@@ -33,16 +31,17 @@ Field-work review · KPI performance · Staff directory · Merchant Visit app la
 | **Database** | The Regional Supabase project. Regional data is fully separate from Phnom Penh. |
 | **Publishing** | Every 30 minutes the workflow checks for new source code and republishes. To publish at once: **Actions › Build and publish the Regional portal › Run workflow**. |
 
-## Cloudflare Pages (second address)
+## Cloudflare Pages (main addresses)
 
-The same build is also published to Cloudflare Pages, free, at `https://<project>.pages.dev`. One-time setup:
+Every publish also goes to two free Cloudflare Pages projects: the **portal** to `CLOUDFLARE_PAGES_PROJECT` and the **staff Merchant Visit app** (`app/` on its own) to `CLOUDFLARE_APP_PROJECT`. One-time setup:
 
 1. **Cloudflare › My Profile › API Tokens › Create Token › Custom token:** permission **Account › Cloudflare Pages › Edit**, for your account only. Copy the token.
 2. **This repository › Settings › Secrets and variables › Actions:**
    - **Secrets** › `CLOUDFLARE_API_TOKEN`: the token from step 1.
    - **Variables** › `CLOUDFLARE_ACCOUNT_ID`: the Account ID (Cloudflare dashboard › Workers & Pages, right-hand side).
-   - Optional **Variables** › `CLOUDFLARE_PAGES_PROJECT`: the project name, which becomes the address (default `merchant-visit-regional`).
-3. **Actions › Build and publish the Regional portal › Run workflow.** The first run creates the Cloudflare project.
+   - Optional **Variables** › `CLOUDFLARE_PAGES_PROJECT`: portal project name (default `merchant-visit-regional-portal`).
+   - Optional **Variables** › `CLOUDFLARE_APP_PROJECT`: Merchant Visit app project name (default `merchant-visit-regional`).
+3. **Actions › Build and publish the Regional portal › Run workflow.** The first run creates the Cloudflare projects.
 
 Without the secret and variable, the Cloudflare step is skipped and GitHub Pages publishes as usual.
 
