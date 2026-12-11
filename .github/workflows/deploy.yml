@@ -2,8 +2,10 @@ name: Build and publish the Regional portal
 
 # The Regional portal is built from the same source code as the Phnom Penh portal
 # (saymakara/POS-and-SB-Stock-Inventory, branch `regional`) with VITE_EDITION=REGIONAL, which leaves out the stock pages,
-# and with the Regional Supabase project. Every 30 minutes this checks for new source code and publishes it;
-# "Run workflow" publishes at once.
+# and with the Regional Supabase project. Published only to Cloudflare Pages:
+#   https://merchant-visit-regional-portal.pages.dev/  (portal)
+#   https://merchant-visit-regional.pages.dev/         (staff Merchant Visit app)
+# Every 30 minutes this checks for new source code and publishes it; "Run workflow" publishes at once.
 
 on:
   schedule:
@@ -14,18 +16,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: 'pages'
+  group: 'cloudflare'
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      changed: ${{ steps.mark.outputs.changed }}
     steps:
       - name: Get this repository (Merchant Visit launcher in merchant-visit/)
         uses: actions/checkout@v4
@@ -81,25 +79,10 @@ jobs:
           npm run typecheck
           node tests/static_guards.cjs
           npm run build
-          cp dist/index.html dist/404.html
-          # Regional Merchant Visit launcher (clean link, home-screen icon, KHQR reader) at .../app/
-          cp -r ../self/merchant-visit dist/app
-          test -f dist/app/index.html && test -f dist/app/reader/zxing_reader.wasm
 
-      - name: Setup Pages
-        if: steps.mark.outputs.changed == 'true'
-        uses: actions/configure-pages@v5
-
-      - name: Upload site
-        if: steps.mark.outputs.changed == 'true'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: src-repo/dist
-
-      # Also publish to Cloudflare Pages (free .pages.dev addresses): the portal to one project,
-      # the staff Merchant Visit app (merchant-visit/ on its own) to another.
-      # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID; skipped without them.
-      # continue-on-error: a Cloudflare problem never stops the GitHub Pages site from publishing.
+      # Two Cloudflare Pages projects: the portal, and the staff Merchant Visit app (merchant-visit/ on its own).
+      # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID.
+      # _worker.js sends any other address of these sites (per-upload addresses, old /app/ links) to the two official ones.
       - name: Setup Node.js 22 (Cloudflare's upload tool needs it; the portal build above stays on Node 20)
         if: steps.mark.outputs.changed == 'true'
         uses: actions/setup-node@v4
@@ -108,7 +91,6 @@ jobs:
 
       - name: Publish to Cloudflare Pages
         if: steps.mark.outputs.changed == 'true'
-        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -116,10 +98,11 @@ jobs:
           CF_APP_PROJECT: ${{ vars.CLOUDFLARE_APP_PROJECT || 'merchant-visit-regional' }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::Cloudflare Pages skipped: add the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID."
-            exit 0
+            echo "::error::Add the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID."
+            exit 1
           fi
-          cp self/.github/pages/_headers src-repo/dist/_headers
+          test -f self/merchant-visit/index.html && test -f self/merchant-visit/reader/zxing_reader.wasm
+          cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json src-repo/dist/
           W="npx --yes wrangler@4.166.0"
           LIST="$($W pages project list)"
           has() { printf '%s\n' "$LIST" | grep -Eq "(^|[^a-z0-9-])$1([^a-z0-9-]|$)"; }
@@ -127,18 +110,6 @@ jobs:
           has "$CF_PROJECT" || $W pages project create "$CF_PROJECT" --production-branch=main
           $W pages deploy src-repo/dist --project-name="$CF_PROJECT" --branch=main --commit-dirty=true
           # 2) Merchant Visit app for staff (the launcher alone) at https://<CF_APP_PROJECT>.pages.dev
-          rm -rf cf-app && cp -r self/merchant-visit cf-app && cp self/.github/pages/_headers cf-app/_headers
+          rm -rf cf-app && cp -r self/merchant-visit cf-app && cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json cf-app/
           has "$CF_APP_PROJECT" || $W pages project create "$CF_APP_PROJECT" --production-branch=main
           $W pages deploy cf-app --project-name="$CF_APP_PROJECT" --branch=main --commit-dirty=true
-
-  deploy:
-    needs: build
-    if: needs.build.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Publish to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
