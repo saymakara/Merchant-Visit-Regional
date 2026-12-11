@@ -5,11 +5,11 @@ name: Build and publish the Regional portal
 # and with the Regional Supabase project. Published only to Cloudflare Pages:
 #   https://merchant-visit-regional-portal.pages.dev/  (portal)
 #   https://merchant-visit-regional.pages.dev/         (staff Merchant Visit app)
-# Every 30 minutes this checks for new source code and publishes it; "Run workflow" publishes at once.
+# Every 3 hours this checks for new source code and publishes it; "Run workflow" publishes at once.
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '17 */3 * * *'
   workflow_dispatch:
   push:
     branches: [main]
