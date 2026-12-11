@@ -18,8 +18,8 @@ Field-work review · KPI performance · Staff directory · Merchant Visit app la
 |---|---|
 | **Regional portal** | **[saymakara.github.io/Merchant-Visit-Regional](https://saymakara.github.io/Merchant-Visit-Regional/)** |
 | **Regional Merchant Visit app** (launcher) | **[saymakara.github.io/Merchant-Visit-Regional/app](https://saymakara.github.io/Merchant-Visit-Regional/app/)** |
-| **Regional portal** (Cloudflare) | **[merchant-visit-regional.pages.dev](https://merchant-visit-regional.pages.dev/)** |
-| **Regional Merchant Visit app** (Cloudflare) | **[merchant-visit-regional.pages.dev/app](https://merchant-visit-regional.pages.dev/app/)** |
+| **Regional portal** (Cloudflare) | **[merchant-visit-regional-portal.pages.dev](https://merchant-visit-regional-portal.pages.dev/)** |
+| **Regional Merchant Visit app** (Cloudflare) | **[merchant-visit-regional-portal.pages.dev/app](https://merchant-visit-regional-portal.pages.dev/app/)** |
 | Phnom Penh portal (separate) | [saymakara.github.io/POS-and-SB-Stock-Inventory](https://saymakara.github.io/POS-and-SB-Stock-Inventory/) |
 
 > Internal application. Access requires a staff account; every rule is enforced by the database.
@@ -41,7 +41,7 @@ The same build is also published to Cloudflare Pages, free, at `https://<project
 2. **This repository › Settings › Secrets and variables › Actions:**
    - **Secrets** › `CLOUDFLARE_API_TOKEN`: the token from step 1.
    - **Variables** › `CLOUDFLARE_ACCOUNT_ID`: the Account ID (Cloudflare dashboard › Workers & Pages, right-hand side).
-   - Optional **Variables** › `CLOUDFLARE_PAGES_PROJECT`: the project name, which becomes the address (default `merchant-visit-regional`).
+   - Optional **Variables** › `CLOUDFLARE_PAGES_PROJECT`: the project name, which becomes the address (currently `merchant-visit-regional-portal`).
 3. **Actions › Build and publish the Regional portal › Run workflow.** The first run creates the Cloudflare project.
 
 Without the secret and variable, the Cloudflare step is skipped and GitHub Pages publishes as usual.
