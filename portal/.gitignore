@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+.vercel
+.antigravity/
+.aistudio/
+
+# editor settings stay on each computer
+.vscode/
+.idea/
