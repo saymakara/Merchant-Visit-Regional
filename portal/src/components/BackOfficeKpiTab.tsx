@@ -22,6 +22,7 @@ import {
   HO_SQL3_MSG, HO_REGION_LABEL, hoTaskRegion, type HoEntry, type HoMe, type HoTask,
 } from '../services/hoSupportService';
 import { createRefreshScheduler, emitPortalSync, onPortalSync } from '../utils/portalSync';
+import { useEveryWhileVisible } from '../utils/useEveryWhileVisible';
 import { todayPP, addDaysYmd } from '../utils/time';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
 import { MeasuredChart } from './MeasuredChart';
@@ -115,7 +116,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   // (9 Dec 2026) a save or a delete shows in the points AT ONCE: the change is kept here and added to the server's
   // figures until the server sends figures recalculated after it (its full recalculation can take a minute or two)
   const [pendingAdj, setPendingAdj] = useState<Array<{ day: string; pts: number; tasks: number; at: number }>>([]);
-  const loadKpi = useCallback(async (force = false) => {
+  const loadKpi = useCallback(async (force = false, now = false) => {
     const seq = ++kpiSeqRef.current;
     const askedAt = Date.now();
     const r = kpiPeriodRange('MONTH');
@@ -125,13 +126,15 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     }
     setKpiBusy(true);
     try {
-      const fresh = await fetchKpiSummary(r.from, r.to, force);
+      const fresh = await fetchKpiSummary(r.from, r.to, force, now);
       if (seq !== kpiSeqRef.current) return;
       setKpi(fresh);
       setKpiErr('');
       setKpiAt(Date.now());
-      // figures recalculated after a change include it: its local adjustment is no longer needed (kept 5 min at most)
-      setPendingAdj((list) => list.filter((a) => (fresh.stale || a.at > askedAt) && Date.now() - a.at < 300_000));
+      // figures recalculated after a change include it: its local adjustment is no longer needed (kept 5 min at most).
+      // (12 Dec 2026) the server says when it calculated them: a change made after that is still added here
+      const calcAt = fresh.builtAt ?? askedAt;
+      setPendingAdj((list) => list.filter((a) => (fresh.stale || a.at > calcAt) && Date.now() - a.at < 300_000));
       // (9 Dec 2026) still the server's old copy after its retries: ask once more in 20 s (shows a delete / edit)
       if (fresh.stale) window.setTimeout(() => { if (seq === kpiSeqRef.current) void loadKpi(true); }, 20_000);
     } catch (x) {
@@ -142,6 +145,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     }
   }, []);
   useEffect(() => { void loadKpi(false); }, [loadKpi]);
+  // (12 Dec 2026) real time: own points (Merchant Visit app records too) recalculated every minute while shown
+  useEveryWhileVisible(() => { void loadKpi(true, true); }, 60_000);
   useEffect(() => {
     const onRestored = () => {
       const r = kpiPeriodRange('MONTH');
@@ -190,7 +195,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     // list and entries only when tasks / staff changed, and the points by the shared rule (own change at once, others' at
     // most every 2 minutes, a background tab when shown again). Every phone record used to send 4 requests per open portal.
     let timer = 0;
-    const points = createRefreshScheduler(() => { void loadKpi(true); }, { minGapMs: 300_000, heavy: true });   // (10 Dec 2026) 5 minutes
+    // (12 Dec 2026) real time: points recalculated now, at most every 30 s when others' records arrive
+    const points = createRefreshScheduler(() => { void loadKpi(true, true); }, { minGapMs: 30_000 });
     const unsub = onPortalSync(['kpi', 'mv', 'ho', 'staff'], (changed, info) => {
       if (Date.now() - lastLocalMutationRef.current < 4000) return;
       if (changed.has('ho') || changed.has('mv') || changed.has('staff')) {
@@ -409,7 +415,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       lastLocalMutationRef.current = Date.now();
       emitPortalSync(['ho', 'kpi'], { broadcast: true });   // (9 Dec 2026) 'ho', not 'mv': no Merchant Visit reload in every portal
       try { setEntries(await fetchHoEntries(LOAD_DAYS, true)); } catch { /* the next refresh shows them */ }
-      void loadKpi(true);
+      void loadKpi(true, true);                                     // (12 Dec 2026) own change: points calculated now
       triggerToast(`Saved (${fmtDay(day)}): ${done.length} task${done.length === 1 ? '' : 's'}. KPI Performance updated.`);
     }
     if (failed.length) triggerToast(`Not saved: ${failed.join(' · ')}`);
@@ -435,7 +441,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       await deleteHoEntry(e.batch);
       setEntries((list) => list.filter((x) => x.batch !== e.batch));
       setPendingAdj((list) => [...list, { day: e.day, pts: -e.qty * taskPts(e.code), tasks: -e.qty, at: Date.now() }]);
-      void loadKpi(true);
+      void loadKpi(true, true);                                     // (12 Dec 2026) own change: points calculated now
       triggerToast('Entry deleted. Your points are updated; KPI Performance follows within a minute or two.');
     } catch (x) {
       triggerToast(`Not deleted: ${x instanceof Error ? x.message : String(x)}`);
@@ -548,7 +554,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
             </div>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
-            <button type="button" onClick={() => { void load(true, false); void loadKpi(true); }} disabled={refreshing || starting} aria-label="Refresh My Daily KPI"
+            <button type="button" onClick={() => { void load(true, false); void loadKpi(true, true); }} disabled={refreshing || starting} aria-label="Refresh My Daily KPI"
               className={`${BTN2} bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:cursor-wait`}>
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing || starting ? 'animate-spin' : ''}`} aria-hidden />{refreshing || starting ? 'Refreshing…' : 'Refresh'}
             </button>
