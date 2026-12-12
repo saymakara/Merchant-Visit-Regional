@@ -2,6 +2,7 @@ import { ClearFiltersButton } from './ClearFiltersButton';
 import React, { useState, useMemo, useEffect, useCallback, useRef, useDeferredValue } from 'react';
 import { getCachedAudit, setCachedAudit } from '../services/auditCache';
 import { onPortalSync } from '../utils/portalSync';
+import { IS_REGIONAL } from '../lib/edition';
 import { useSort, SortTh } from '../utils/sort';
 import { UserRole, ThemeMode } from '../types';
 import type { ServerAuditEntry } from '../services/supabaseService';
@@ -75,7 +76,11 @@ const CATEGORY_WORDS: Record<string, string[]> = {
   REQUEST: ['requisition', 'request', 'dispatch', 'confirm', 'receive'],
   USER: ['user', 'role', 'session', 'login', 'password', 'staff account'],
   SYNC: ['sync', 'reconcil', 'health', 'mobile', 'field'],
+  // (12 Dec 2026) My Daily KPI tasks (HO_TASK_ADD / HO_TASK_DELETE) and KPI settings
+  KPI: ['kpi', 'ho_task'],
 };
+/** (12 Dec 2026) My Daily KPI records get a clear title in the Audit Trail */
+const HO_TITLES: Record<string, string> = { HO_TASK_ADD: 'My Daily KPI · Task Recorded', HO_TASK_DELETE: 'My Daily KPI · Task Deleted' };
 
 /** Deterministic tamper-evident cryptographic hash digest for audit trail system integrity verification. */
 function computeAuditHash(payload: string): string {
@@ -171,7 +176,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
       return serverLogs.map((e) => {
         const actor = (e.actorName || '').trim() || '—';
         const actorEmp = (e.actorEmp || '').trim();
-        const title = (e.title || e.action || '').trim() || '—';
+        const title = HO_TITLES[e.action || ''] || (e.title || e.action || '').trim() || '—';
         const detail = (e.detail || '').trim();
         const branchCode = (e.branchId || '').trim() || '—';
         const categoryText = `${e.action || ''} ${title}`.toLowerCase();
@@ -440,8 +445,10 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
               className={`px-2.5 py-1.5 text-xs focus:outline-none ${inputClass}`}
             >
               <option value="ALL">All Action Categories</option>
-              <option value="STOCK">Stock, Bulk Assign &amp; Returns</option>
-              <option value="REQUEST">Requisitions &amp; Dispatch</option>
+              <option value="KPI">My Daily KPI &amp; KPI Settings</option>
+              {/* (12 Dec 2026) the Regional portal has no stock or requisition pages */}
+              {!IS_REGIONAL && <option value="STOCK">Stock, Bulk Assign &amp; Returns</option>}
+              {!IS_REGIONAL && <option value="REQUEST">Requisitions &amp; Dispatch</option>}
               <option value="SYNC">Mobile &amp; Field Sync</option>
               <option value="USER">IAM Role &amp; User Changes</option>
             </select>
