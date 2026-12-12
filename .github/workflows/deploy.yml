@@ -71,7 +71,10 @@ jobs:
             exit 1
           fi
           test -f self/merchant-visit/index.html && test -f self/merchant-visit/reader/zxing_reader.wasm
-          cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json self/portal/dist/
+          cp self/.github/pages/_worker.js self/.github/pages/_routes.json self/portal/dist/
+          cp self/.github/pages/_headers_portal self/portal/dist/_headers          # (12 Dec 2026) portal: strict security headers
+          sed -i 's/^const PORTAL = false;$/const PORTAL = true;/' self/portal/dist/_worker.js
+          grep -q '^const PORTAL = true;$' self/portal/dist/_worker.js
           W="npx --yes wrangler@4.166.0"
           LIST="$($W pages project list)"
           has() { printf '%s\n' "$LIST" | grep -Eq "(^|[^a-z0-9-])$1([^a-z0-9-]|$)"; }

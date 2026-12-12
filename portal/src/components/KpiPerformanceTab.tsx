@@ -1571,7 +1571,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   }, [range.from, range.to]);
 
   const seqRef = useRef(0);
-  const loadImpl = useCallback(async (quiet: boolean, force = false, now = false) => {
+  const loadImpl = useCallback(async (quiet: boolean, force = false, now: boolean | number = false) => {
     const seq = ++seqRef.current;
     const hit = getCachedKpiSummary(range.from, range.to);
     if (hit) setData(hit);
@@ -1596,7 +1596,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     try { await loadImpl(false, true, true); } finally { reloadBusyRef.current = false; }   // (12 Dec 2026) calculated now
   }, [loadImpl]);
   // (12 Dec 2026) the latest Merchant Visit figures every 10 minutes while the page is shown
-  useEveryWhileVisible(() => { void loadImpl(true, true, true); }, 600_000);
+  useEveryWhileVisible(() => { void loadImpl(true, true, 600); }, 600_000);   // a copy under 10 minutes old is used
 
   useEffect(() => { void load(); }, [load]);
 
