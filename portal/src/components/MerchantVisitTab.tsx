@@ -156,7 +156,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
       ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'MID / Account', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan',
         'Latitude', 'Longitude', 'Remarks', 'Telegram', 'Telegram Post', 'Edited'].concat(extra),
       list.map((v) => [v.recordId, csvTime(v.submittedAt), v.activity, v.merchantName, v.mid, v.staffId, v.staffName, v.branchText, v.branchId, v.location, v.khan,
-        v.latitude, v.longitude, v.remarks, v.photoLink ? 'Sent' : 'Not confirmed', v.photoLink, csvTime(v.editedAt)].concat(extra.map((k) => v.answers[k] || ''))));
+        v.latitude, v.longitude, v.remarks, v.photoLink ? 'Sent' : 'Not confirmed', safeHref(v.photoLink), csvTime(v.editedAt)].concat(extra.map((k) => v.answers[k] || ''))));
     return list.length;
   }, [filters, dateLabel]);
 
@@ -525,6 +525,11 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
                       className="inline-flex items-center gap-1 text-emerald-700 font-medium hover:text-emerald-800 hover:underline">
                       <Send className="w-3 h-3" /> Sent to Telegram
                     </a>
+                  ) : v.photoLink ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-700 font-medium" data-tg-status="sent"
+                      title="Posted in the Telegram group (the group gives no link to open the post)">
+                      <Send className="w-3 h-3" /> Sent to Telegram
+                    </span>
                   ) : Date.now() - new Date(v.submittedAt).getTime() < TG_WAIT_MS ? (
                     <span className="inline-flex items-center gap-1 text-amber-700" data-tg-status="waiting"
                       title="The app has not confirmed the Telegram post yet (it confirms in batches, usually within a few minutes)">

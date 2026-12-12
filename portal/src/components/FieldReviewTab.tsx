@@ -8,7 +8,7 @@ import {
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import { isFresh, markFresh } from '../utils/freshness';
 import { useKeptMemo } from '../utils/useKeptMemo';
-import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, MapPin, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2 } from 'lucide-react';
+import { Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle, Ban, Loader2, ChevronDown, Calendar, MapPin, ScanLine, Cpu, Volume2, ArrowDown, ArrowUp, ChevronsUpDown, Clock, Check, Copy, X, PencilLine, PackagePlus, ArrowLeftRight, BatteryCharging, Wrench, PauseCircle, RotateCcw, WifiOff, Settings2, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Branch, Device, UserRole } from '../types';
 import { useSort, SortState } from '../utils/sort';
@@ -47,7 +47,8 @@ import {
   CAPSULE_COUNT_WARN_ACTIVE_CLS,
   CAPSULE_COUNT_INACTIVE_CLS,
 } from './PillMotion';
-import { todayPP } from '../utils/time';
+import { todayPP, stampSecPP } from '../utils/time';
+import { safeHref } from '../utils/safeUrl';
 
 /**
  * Phone App Review.
@@ -1634,6 +1635,64 @@ const SortBtn: React.FC<{
   );
 };
 
+/** (12 Dec 2026) Regional: the same details as a KHQR Installation - when it was saved and received, the place, GPS,
+ *  photos, the Telegram status and the app version (sent by Merchant Visit 4.16.4; earlier records show "—"). */
+const TG_WAIT_MS = 30 * 60 * 1000;
+const RegionalSubmitInfo: React.FC<{ e: FieldEvent }> = memo(({ e }) => {
+  const entry = (e.payload && e.payload.entry) || {};
+  const post = (e.payload && e.payload.post) || null;
+  const khan = String(entry.khan || '').trim();
+  const place = [String(entry.location || '').trim(), khan ? (/^khan\b/i.test(khan) ? khan : `Khan ${khan}`) : ''].filter(Boolean).join(' · ');
+  const gps = e.latitude != null && e.longitude != null && isFinite(e.latitude) && isFinite(e.longitude) && (e.latitude !== 0 || e.longitude !== 0);
+  const mapUrl = gps ? `https://www.google.com/maps?q=${e.latitude},${e.longitude}` : '';
+  const link = post ? safeHref(post.link) : '';
+  const photos = post && post.photos != null ? String(post.photos) : '—';
+  const at = (iso: string | null) => { const d = iso ? new Date(iso) : null; return d && !isNaN(d.getTime()) ? stampSecPP(d) : '—'; };
+  const recent = Date.now() - new Date(e.receivedAt || e.recordedAt).getTime() < TG_WAIT_MS;
+  return (
+    <>
+      <Line k="Status">{STATUS_LABEL[e.status]}</Line>
+      <Line k="Saved at merchant">{at(e.recordedAt)}</Line>
+      <Line k="Received">{at(e.receivedAt)}</Line>
+      <Line k="Location">{place}</Line>
+      <Line k="GPS">
+        {mapUrl ? (
+          <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-700 hover:underline">
+            <MapPin className="w-3 h-3" aria-hidden="true" /> {e.latitude!.toFixed(6)}, {e.longitude!.toFixed(6)}
+          </a>
+        ) : ''}
+      </Line>
+      <Line k="Photos">{photos}</Line>
+      <Line k="Telegram">
+        {post && post.sent ? (
+          link ? (
+            <a href={link} target="_blank" rel="noopener noreferrer" data-tg-status="sent" title="Open the post in the Telegram group"
+              className="inline-flex items-center gap-1 text-emerald-700 font-medium hover:text-emerald-800 hover:underline">
+              <Send className="w-3 h-3" aria-hidden="true" /> Sent to Telegram
+            </a>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-emerald-700 font-medium" data-tg-status="sent">
+              <Send className="w-3 h-3" aria-hidden="true" /> Sent to Telegram
+            </span>
+          )
+        ) : recent ? (
+          <span className="inline-flex items-center gap-1 text-amber-700" data-tg-status="waiting"
+            title="The app has not confirmed the Telegram post yet (it confirms in batches, usually within a few minutes)">
+            Waiting for confirmation
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-slate-500" data-tg-status="none"
+            title="No Telegram post is recorded for this entry (saved before app 4.16.4, or the group was busy and it was posted by hand).">
+            Not confirmed
+          </span>
+        )}
+      </Line>
+      <Line k="App version">{post && post.version ? String(post.version) : ''}</Line>
+    </>
+  );
+});
+RegionalSubmitInfo.displayName = 'RegionalSubmitInfo';
+
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="min-w-0">
     <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-2">{title}</div>
@@ -2076,6 +2135,8 @@ const ReviewRow = memo(function ReviewRow({
                     </button>
                   </div>
                 </>
+              ) : IS_REGIONAL ? (
+                <RegionalSubmitInfo e={e} />
               ) : (
                 <div className="font-normal text-slate-700">
                   {STATUS_LABEL[e.status]}

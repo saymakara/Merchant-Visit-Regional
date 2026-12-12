@@ -1840,7 +1840,9 @@ function mapFieldEvent(r: any): FieldEvent {
     longitude: r.longitude,
     remarks: r.remarks,
     payload: r.payload !== undefined ? (r.payload || {})
-      : { __slim: true, entry: r.p_rt != null ? { request_type: r.p_rt } : {}, ...(r.p_unit != null ? { unit: r.p_unit } : {}), ...(r.p_top_rt != null ? { request_type: r.p_top_rt } : {}) },
+      : { __slim: true,
+          entry: { ...(r.p_rt != null ? { request_type: r.p_rt } : {}), ...(r.p_loc != null ? { location: r.p_loc } : {}), ...(r.p_khan != null ? { khan: r.p_khan } : {}) },
+          ...(r.p_unit != null ? { unit: r.p_unit } : {}), ...(r.p_top_rt != null ? { request_type: r.p_top_rt } : {}), ...(r.p_post != null ? { post: r.p_post } : {}) },
     issues: Array.isArray(r.issues) ? r.issues : [],
     status: r.status,
     reviewedByName: r.reviewed_by_name,
@@ -1885,7 +1887,9 @@ const FIELD_EVENT_FULL_COLUMNS =
  */
 const FIELD_EVENT_COLUMNS =
   'id,source_record_id,unit_no,revision,kind,device_type,serial,old_serial,old_battery,new_battery,mid,tid,terminal_name,outlet_name,branch_text,branch_id,staff_id,staff_name,recorded_at,latitude,longitude,remarks,issues,status,reviewed_by_name,reviewed_at,review_note,applied,received_at,' +
-  'p_rt:payload->entry->>request_type,p_unit:payload->unit,p_top_rt:payload->>request_type';
+  'p_rt:payload->entry->>request_type,p_unit:payload->unit,p_top_rt:payload->>request_type,' +
+  // (12 Dec 2026) the Telegram status (as KHQR) and the place: small, read with the list (null before the Regional SQL / app 4.16.4)
+  'p_post:payload->post,p_loc:payload->entry->>location,p_khan:payload->entry->>khan';
 /** The whole record (its full app entry included), or null. */
 export async function fetchFieldEventFull(id: number): Promise<FieldEvent | null> {
   try {
