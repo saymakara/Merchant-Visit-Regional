@@ -60,6 +60,10 @@ export interface CcCounts {
   rejected: number;
   noReview: number;
   cards: number;
+  /** (12 Dec 2026) Regional portal (no review step): every onboarded card, confirmed or not; undefined until the database returns it */
+  cardsAll?: number;
+  primaryAll?: number;
+  suppAll?: number;
   primaryCards?: number;
   suppCards?: number;
   pendingAll: number;
@@ -132,6 +136,9 @@ async function fetchCcCountsNow(from: string | null, to: string | null): Promise
     rejected: Number(d.rejected) || 0,
     noReview: Number(d.no_review) || 0,
     cards: Number(d.cards) || 0,
+    cardsAll: d.cards_all === undefined ? undefined : Number(d.cards_all) || 0,
+    primaryAll: d.primary_all === undefined ? undefined : Number(d.primary_all) || 0,
+    suppAll: d.supp_all === undefined ? undefined : Number(d.supp_all) || 0,
     primaryCards: Number(d.primary_cards) || 0,
     suppCards: Number(d.supp_cards) || 0,
     pendingAll: Number(d.pending_all) || 0,

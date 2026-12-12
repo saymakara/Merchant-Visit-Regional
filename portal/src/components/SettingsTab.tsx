@@ -582,9 +582,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       case 'security':
         return {
           icon: <Lock className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
-          title: 'Security, Branding & Telegram',
-          subtitle: 'Access Controls & Bot Notifications',
-          desc: 'Configure notification channels, Telegram bot alerts, audit log policies, and institutional access security.',
+          title: IS_REGIONAL ? 'Security & Branding' : 'Security, Branding & Telegram',
+          subtitle: IS_REGIONAL ? 'Access Controls & Institution Identity' : 'Access Controls & Bot Notifications',
+          desc: IS_REGIONAL ? 'Configure session security and institutional branding.' : 'Configure notification channels, Telegram bot alerts, audit log policies, and institutional access security.',
         };
       case 'health':
         return {
@@ -680,7 +680,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               badge: `${currentCustomFields.filter((f) => f.enabled).length} Active`,
             },
             { id: 'data' as const, label: 'Data Backup, Export & Reset', icon: Database, accent: 'text-blue-600 dark:text-blue-400' },
-            { id: 'security' as const, label: 'Security, Branding & Telegram', icon: Lock, accent: 'text-rose-600 dark:text-rose-400' },
+            { id: 'security' as const, label: IS_REGIONAL ? 'Security & Branding' : 'Security, Branding & Telegram', icon: Lock, accent: 'text-rose-600 dark:text-rose-400' },
             { id: 'health' as const, label: 'System Health', icon: Activity, accent: 'text-emerald-600 dark:text-emerald-400' },
           ]).filter(({ id }) => settingsTabShown(id)).map(({ id, label, icon: Icon, accent, badge }) => {
             const isActive = shownSubTab === id;
@@ -2166,7 +2166,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     Security, Session &amp; Institution Branding
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Session lock timers, review scope, and institutional identity
+                    {IS_REGIONAL ? 'Session lock timers and institutional identity' : 'Session lock timers, review scope, and institutional identity'}
                   </p>
                 </div>
               </div>
@@ -2227,6 +2227,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             {/* TWO-COLUMN TELEGRAM DASHBOARD: Bot Config on Left, Regional Groups on Right */}
+            {/* (12 Dec 2026) Regional portal: no Telegram bot - the bot and team-group cards are not shown */}
+            {!IS_REGIONAL && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
               {/* LEFT COLUMN: Telegram Bot Alert Config & Default Group */}
               <div className="surface-card p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between gap-5">
@@ -2800,7 +2802,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   )}
                 </div>
               </div>
-            </div>
+            </div>)}
           </div>
         )}
       </div>

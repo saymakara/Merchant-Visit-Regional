@@ -45,7 +45,7 @@ const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as co
  * The bot replies in the staff group under the entry's own post. "Cards onboarded" counts confirmed entries only. A failed onboarding needs no review.
  * Admins see full account numbers; branch staff see their own branch only, with account numbers masked (****1234), and cannot review.
  */
-const REVIEW_TABS: {
+const REVIEW_TABS_ALL: {
   v: CcFilter | '';
   label: string;
   Icon: React.ElementType;
@@ -59,6 +59,8 @@ const REVIEW_TABS: {
   { v: 'REJECTED', label: 'Rejected', Icon: XCircle, accentColor: 'text-rose-600', badgeTone: 'bg-rose-50 text-rose-700 border-rose-200' },
   { v: 'NO_REVIEW', label: 'Not onboarded', Icon: MinusCircle, accentColor: 'text-slate-400', badgeTone: 'bg-slate-100 text-slate-600 border-slate-200' },
 ];
+// (12 Dec 2026) Regional portal: no review step, so only All / Not onboarded
+const REVIEW_TABS = IS_REGIONAL ? REVIEW_TABS_ALL.filter((t) => t.v === '' || t.v === 'NO_REVIEW') : REVIEW_TABS_ALL;
 export const CC_REJECT_REASONS = ['Adverse CBC record', 'Incorrect account number', 'Customer details do not match ID',
   'Missing or unclear documents', 'Credit limit not approved', 'Other'];
 const GRID = 'grid items-center gap-x-4 grid-cols-[68px_165px_minmax(185px,1fr)_110px_120px_minmax(205px,1.25fr)_145px_24px]';
@@ -265,12 +267,16 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
   const exportCsv = async () => {
     const rows = await collectAll((page) => fetchCcList({ from: range.from, to: range.to, review, region, branchId, search, page, pageSize: 200 }, 0).then((r) => ({ rows: r.rows, total: r.total })), 200);
     if (!rows.length) return 0;
-    const label: Record<CcFilter, string> = { PENDING: 'Waiting review', WAITING_DOCS: 'Waiting documents', CONFIRMED: 'Confirmed', REJECTED: 'Rejected', NO_REVIEW: 'Not onboarded' };
-    downloadCsv(`Credit_Card_${review ? label[review].replace(/\s+/g, '_') : 'All'}_${dateLabel.replace(/\s+/g, '_')}`,
-      ['Record ID', 'Date Sent', 'Edited At', 'Request Type', 'Card Status', 'Failure Reason', 'Full Name', 'Contact Number', 'Status of Marriage',
+    const label: Record<CcFilter, string> = IS_REGIONAL ? { PENDING: 'Recorded', WAITING_DOCS: 'Recorded', CONFIRMED: 'Recorded', REJECTED: 'Recorded', NO_REVIEW: 'Not onboarded' } : { PENDING: 'Waiting review', WAITING_DOCS: 'Waiting documents', CONFIRMED: 'Confirmed', REJECTED: 'Rejected', NO_REVIEW: 'Not onboarded' };
+    // (12 Dec 2026) Regional portal: no review step - drop the review / document columns; cards onboarded = every onboarded card
+    const REG_DROP = new Set(['Confirmed Cards Onboarded', 'Review', 'Reject Reason', 'Review Note', 'Reviewed By', 'Reviewed At', 'Telegram Reply', 'Documents', 'Well Received At', 'Follow-ups', 'Last Follow-up']);
+    const head = ['Record ID', 'Date Sent', 'Edited At', 'Request Type', 'Card Status', 'Failure Reason', 'Full Name', 'Contact Number', 'Status of Marriage',
         'Account Number', 'MID or Acc Number', 'Limit (USD)', 'Repayment', 'Email', 'Supplementary Cards', 'Supplementary Details', 'Cards Requested', 'Confirmed Cards Onboarded',
         'Remarks', 'Photos', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Review', 'Reject Reason', 'Review Note', 'Reviewed By', 'Reviewed At', 'Telegram Reply',
-        'Documents', 'Well Received At', 'Follow-ups', 'Last Follow-up'],
+        'Documents', 'Well Received At', 'Follow-ups', 'Last Follow-up'];
+    const keep = head.map((h) => !IS_REGIONAL || !REG_DROP.has(h));
+    downloadCsv(`Credit_Card_${review ? label[review].replace(/\s+/g, '_') : 'All'}_${dateLabel.replace(/\s+/g, '_')}`,
+      head.filter((_, i) => keep[i]),
       rows.map((e) => [e.recordId, csvTime(e.submittedAt), csvTime(e.editedAt), e.requestType, e.cardStatus, e.failReason, e.fullName, e.contact, e.marital,
         e.primaryAcc, e.midOrAcc, e.limitUsd, e.repayment, e.email, e.supplementary.length,
         e.supplementary.map((x, i) => `${i + 1}. ${x.full_name || ''} · ${x.marital || ''} · ${x.account || ''}${x.email ? ' · ' + x.email : ''}`).join(' | '),
@@ -278,7 +284,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
         e.reviewStatus === 'CONFIRMED' ? ((e.requestType === 'Add Supplementary Only' ? 0 : 1) + e.supplementary.length) : 0,
         e.remarks, e.photoCount, e.staffId, e.staffName, e.branchText, e.branchId, label[e.reviewStatus], e.reviewReason, e.reviewNote, e.reviewedBy,
         csvTime(e.reviewedAt), e.notifyState === 'SENT' ? 'Posted' : e.notifyState === 'FAILED' ? 'Not posted' : e.notifyState ? 'Posting' : '',
-        e.docStatus === 'WAITING' ? 'Waiting' : e.docStatus === 'RECEIVED' ? 'Received' : '', csvTime(e.docSince), e.docFollowups || '', csvTime(e.docLastFollowup)]));
+        e.docStatus === 'WAITING' ? 'Waiting' : e.docStatus === 'RECEIVED' ? 'Received' : '', csvTime(e.docSince), e.docFollowups || '', csvTime(e.docLastFollowup)].filter((_, i) => keep[i])));
     return rows.length;
   };
   const onReviewed = (recordId: string, next: Partial<CcEntry>) => {
@@ -328,7 +334,9 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
               <span>Credit Card</span>
             </h1>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600">
-              {isAdmin ? 'Check each successful onboarding, then Confirm or Reject. The bot replies in the staff group under the entry.' : 'Credit Card entries of your branch and their review result.'}
+              {IS_REGIONAL
+                ? 'Credit Card records from the Merchant Visit app, recorded as submitted.'
+                : isAdmin ? 'Check each successful onboarding, then Confirm or Reject. The bot replies in the staff group under the entry.' : 'Credit Card entries of your branch and their review result.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -380,7 +388,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
             <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh"
               className="group relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl active:scale-[0.985] transition-all font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90" data-allow-repeat>
               {loading || boardLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" /> : <RefreshCw className="w-3.5 h-3.5 text-slate-600 group-hover:rotate-180 transition-transform duration-300" />}
-              <span>Sync Review</span>
+              <span>{IS_REGIONAL ? 'Sync Records' : 'Sync Review'}</span>
             </button>
           </div>
         </div>
@@ -388,6 +396,19 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
           <div className="py-6 text-center text-sm text-slate-600 mt-6 pt-6 border-t border-slate-200/90">
             <CreditCard className="w-6 h-6 mx-auto mb-2 text-slate-400" />
             The Credit Card tables are not set up in the database yet. Apply the migration <span className="font-mono text-xs">20261031_11_credit_card_review.sql</span>, then refresh.
+          </div>
+        ) : IS_REGIONAL ? (
+          // (12 Dec 2026) Regional portal: no review step - records, onboarded, not onboarded, cards
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-200/90" aria-label="Credit Card statistics">
+            <Kpi label="Records" value={counts?.total} sub="All Credit Card records" tone="slate" Icon={CreditCard}
+              onClick={() => setReview('')} active={review === ''} />
+            <Kpi label="Onboarded" value={counts ? counts.total - counts.noReview - counts.rejected : undefined} sub="Onboarded successfully" tone="emerald" Icon={CheckCircle2}
+              onClick={() => setReview('')} active={false} />
+            <Kpi label="Not onboarded" value={counts?.noReview} sub="Onboarding failed" tone="amber" Icon={MinusCircle}
+              onClick={() => setReview('NO_REVIEW')} active={review === 'NO_REVIEW'} />
+            <Kpi label="Cards onboarded" value={counts?.cardsAll}
+              sub={counts?.cardsAll !== undefined ? `${counts.primaryAll ?? 0} primary + ${counts.suppAll ?? 0} supp.` : 'Primary + supplementary'}
+              tone="blue" Icon={Users} onClick={() => setReview('')} active={false} />
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mt-6 pt-6 border-t border-slate-200/90" aria-label="Credit Card statistics">
@@ -790,7 +811,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
               <span className="text-right">Limit</span>
               <span className="text-center">Cards</span>
               <span>Staff / Branch</span>
-              <span className="pl-1">Review</span>
+              <span className="pl-1">{IS_REGIONAL ? 'Status' : 'Review'}</span>
               <span />
             </div>
             {loadError && (
@@ -806,13 +827,13 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
             )}
             {rows && rows.length === 0 && !loadError && (
               <div className="p-10 text-center text-sm font-semibold text-slate-500">
-                {review === 'PENDING' ? 'Nothing is waiting for review.' : 'No Credit Card entries match the current filters.'}
+                {!IS_REGIONAL && review === 'PENDING' ? 'Nothing is waiting for review.' : 'No Credit Card entries match the current filters.'}
               </div>
             )}
             <div data-page-content className={`divide-y divide-slate-200/90 silk-rows table-quiet-body ${(loading && rows) || query !== deferredQuery ? 'is-loading' : ''}`}>
               {(rows || []).slice(0, pg.drawEnd - pg.start).map((e, i) => (
                 <CcRow key={e.id} e={e} no={pg.start + i + 1} open={open === e.id} onToggle={() => setOpen((o) => (o === e.id ? null : e.id))}
-                  canReview={isAdmin} onReviewed={onReviewed} toast={triggerToast}
+                  canReview={isAdmin && !IS_REGIONAL} onReviewed={onReviewed} toast={triggerToast}
                   checked={pick.sel.has(e.id)} onCheck={isSuper ? () => pick.toggle(e.id, e.recordId) : undefined} onEdit={isAdmin ? () => setEditing(e) : undefined} />
               ))}
             </div>
@@ -1011,7 +1032,11 @@ const CcRow = memo(function CcRow({ e, no, open, onToggle, canReview, onReviewed
           </span>
         </span>
         <span className="leading-tight pl-1">
-          <StatusChip s={e.reviewStatus} doc={e.docStatus} />
+          {IS_REGIONAL ? (
+            e.reviewStatus === 'NO_REVIEW'
+              ? <span className="chip chip-slate inline-flex items-center gap-1"><MinusCircle className="w-3 h-3" aria-hidden />Not onboarded</span>
+              : <span className="chip chip-green inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" aria-hidden />Recorded</span>
+          ) : <StatusChip s={e.reviewStatus} doc={e.docStatus} />}
           {e.editedAt && (
             <span className="block text-[10.5px] text-slate-400 mt-1">
               edited {fmt(e.editedAt)}
@@ -1072,7 +1097,7 @@ const CcRow = memo(function CcRow({ e, no, open, onToggle, canReview, onReviewed
           )}
           {e.remarks && <div className="text-[13px] text-slate-700 mb-3"><span className="text-[11px] uppercase tracking-wider text-slate-500 block">Remarks</span>{e.remarks}</div>}
 
-          {e.reviewStatus !== 'PENDING' && e.reviewStatus !== 'NO_REVIEW' && (
+          {!IS_REGIONAL && e.reviewStatus !== 'PENDING' && e.reviewStatus !== 'NO_REVIEW' && (
             <div className={`rounded-xl border px-3 py-2 text-[13px] mb-3 ${e.reviewStatus === 'CONFIRMED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
               <strong>{e.reviewStatus === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}</strong> by {e.reviewedBy || '—'} · {fmt(e.reviewedAt)}
               {e.reviewReason && <> · Reason: {e.reviewReason}</>}{e.reviewNote && <> · Note: {e.reviewNote}</>}
@@ -1081,14 +1106,14 @@ const CcRow = memo(function CcRow({ e, no, open, onToggle, canReview, onReviewed
               </span>
             </div>
           )}
-          {e.reviewStatus === 'PENDING' && e.docStatus === 'WAITING' && (
+          {!IS_REGIONAL && e.reviewStatus === 'PENDING' && e.docStatus === 'WAITING' && (
             <div className="rounded-xl border px-3 py-2 text-[13px] mb-3 bg-sky-50 border-sky-200 text-sky-900">
               <strong>Well received</strong> {fmt(e.docSince)} · waiting for the documents at Head Office
               {e.docFollowups > 0 && <> · followed up {e.docFollowups}× (last {fmt(e.docLastFollowup)})</>}
               <span className="block text-[11px] opacity-80 mt-0.5">Confirm once the documents have arrived and are in order.</span>
             </div>
           )}
-          {e.reviewHistory.length > 1 && (
+          {!IS_REGIONAL && e.reviewHistory.length > 1 && (
             <div className="text-[12px] text-slate-600 mb-3">
               History: {e.reviewHistory.map((h) => `${h.action === 'RESUBMITTED' ? 'corrected by staff' : h.action === 'WELL_RECEIVED' ? 'well received' : h.action === 'FOLLOW_UP' ? 'followed up' : h.action.toLowerCase()}${h.reason ? ` (${h.reason})` : ''}${h.by && h.action !== 'RESUBMITTED' ? ` by ${h.by}` : ''} ${fmt(h.at)}`).join(' → ')}
             </div>
