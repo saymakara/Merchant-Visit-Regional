@@ -407,6 +407,8 @@ export interface KpiDashboardData {
   dailyFrom?: string | null;
   /** (9 Dec 2026) true: the server's last copy, sent while it recalculates (a newer one follows on the next call) */
   stale?: boolean;
+  /** (12 Dec 2026) kpi_refresh_now only: when the server started calculating these figures (this browser's clock) */
+  builtAt?: number;
 }
 
 // (27 Nov 2026) the points calculation lives in utils/kpiPoints (no database import, so it can be unit-tested)
@@ -439,6 +441,7 @@ let staffSliceRpcSupported: boolean | null = null;
  * yet, the full ones are used, as before.
  */
 let liteRpcSupported: boolean | null = null;
+let refreshNowSupported: boolean | undefined;
 const isMissingRpc = (msg: string | undefined) => /PGRST202|42883|does not exist|not in the stand-in|schema cache/i.test(msg || '');
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function kpiRpc(full: 'kpi_dashboard_summary' | 'kpi_dashboard_staff_slice', args: Record<string, unknown>): Promise<{ data: any; error: { message: string } | null }> {
@@ -1034,7 +1037,12 @@ export function fetchKpiOlderDays(fromYmd: string, before: string): Promise<{ da
 }
 const kpiBorn = new Map<string, number>();
 
-export async function fetchKpiSummary(from: string | null, to: string | null, force = false): Promise<KpiDashboardData> {
+/**
+ * `now` (12 Dec 2026): figures calculated at this moment (kpi_refresh_now) - the Refresh / Sync buttons, the 10-minute
+ * refresh and My Daily KPI. The server reuses a copy made in the last 20 seconds, so it is never overloaded.
+ */
+export async function fetchKpiSummary(from: string | null, to: string | null, force = false, now = false): Promise<KpiDashboardData> {
+  if (now) force = true;
   if (!isSupabaseConfigured) {
     return {
       rules: [],
@@ -1057,6 +1065,7 @@ export async function fetchKpiSummary(from: string | null, to: string | null, fo
   const p = (async () => {
     const seriesBundle = !force ? getSeriesBundle() : null;
     const canSlice =
+      !now &&
       Boolean(seriesBundle) &&
       staffSliceRpcSupported !== false &&
       Date.now() - (seriesBundle?.fetchedAt || 0) < 900_000 &&
@@ -1077,6 +1086,13 @@ export async function fetchKpiSummary(from: string | null, to: string | null, fo
       } else if (/PGRST202|42883|does not exist|not in the stand-in/i.test(sliceRes.error?.message || '')) {
         staffSliceRpcSupported = false;
       }
+    }
+
+    if (!d && now && refreshNowSupported !== false) {
+      const nowRes = await supabase.rpc('kpi_refresh_now', { p_from: from, p_to: to });
+      if (!nowRes.error) { refreshNowSupported = true; d = unpackKpiLists(nowRes.data); }
+      else if (isMissingRpc(nowRes.error.message) || /^(PGRST202|42883)$/.test(String((nowRes.error as { code?: string }).code || ''))) refreshNowSupported = false;   // database not updated yet: as before
+      else throw new Error(nowRes.error.message);
     }
 
     if (!d) {
@@ -1199,6 +1215,7 @@ export async function fetchKpiSummary(from: string | null, to: string | null, fo
           })) : [],
           dailyFrom: typeof d.daily_from === 'string' && d.daily_from ? d.daily_from : null,
           ...(d._stale ? { stale: true } : {}),
+          ...(typeof d._built_ms_ago === 'number' ? { builtAt: Date.now() - d._built_ms_ago } : {}),
         };
     setCachedKpiSummary(from, to, out);
     // (9 Dec 2026) a copy the server marked out of date is shown but not trusted: the next call asks again
