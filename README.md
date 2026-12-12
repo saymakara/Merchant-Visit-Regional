@@ -15,7 +15,8 @@ Merchant Support operations for the Regional branches
 
 <br>
 
-- Built automatically from the `regional` branch of `POS-and-SB-Stock-Inventory` and published to Cloudflare Pages.
+- `portal/`: the Regional Management Portal (React + Vite). Every push to `main` builds it and publishes it to Cloudflare Pages.
+- Settings › Secrets and variables › Actions › Variables: `REGIONAL_SUPABASE_URL`, `REGIONAL_SUPABASE_KEY` (publishable key only).
 - Settings › Secrets and variables › Actions: secret `CLOUDFLARE_API_TOKEN` (renew yearly), variable `CLOUDFLARE_ACCOUNT_ID`.
 - `merchant-visit/`: staff app. After any change, raise `VERSION` in `merchant-visit/sw.js` by one.
 - `merchant-visit/reader/`: KHQR scanner (ZXing, see its LICENSE.txt). Do not rename or edit.

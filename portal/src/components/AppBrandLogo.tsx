@@ -1,0 +1,151 @@
+import React, { useState } from 'react';
+import { APP_NAME } from '../lib/edition';
+
+export type LogoPresetId = 'quantum-sound';
+
+export interface AppBrandLogoProps {
+  logoUrl?: string;
+  presetId?: LogoPresetId;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  className?: string;
+  showGlow?: boolean;
+  altText?: string;
+  animated?: boolean;
+}
+
+const SIZE_MAP = {
+  xs: { box: 'w-5 h-5 rounded-md', icon: 'w-3.5 h-3.5', glow: 'blur-xs' },
+  sm: { box: 'w-7 h-7 rounded-lg', icon: 'w-5 h-5', glow: 'blur-xs' },
+  md: { box: 'w-9 h-9 rounded-xl', icon: 'w-7 h-7', glow: 'blur-xs' },
+  lg: { box: 'w-12 h-12 rounded-2xl', icon: 'w-9 h-9', glow: 'blur-sm' },
+  xl: { box: 'w-16 h-16 rounded-2xl', icon: 'w-12 h-12', glow: 'blur-md' },
+  '2xl': { box: 'w-24 h-24 rounded-3xl', icon: 'w-18 h-18', glow: 'blur-lg' },
+};
+
+/**
+ * 1. Official Browser Preset: Quantum SoundBox Wave (Original Flagship)
+ * 4 Clean Equalizer Audio Frequency Bars in dark obsidian squircle, identical to the browser favicon,
+ * enhanced with smooth 2D audio equalizer pulse micro-animations.
+ */
+// (30 Oct 2026) The 4 bars: same positions, sizes and colours as before (viewBox units out of 48).
+const EQ_BARS = [
+  { x: 13, y: 20, h: 8, anim: 'eq_bounce_1 1.6s ease-in-out infinite' },
+  { x: 19, y: 14, h: 20, anim: 'eq_bounce_2 1.4s ease-in-out infinite 0.15s' },
+  { x: 25, y: 11, h: 26, anim: 'eq_bounce_3 1.8s ease-in-out infinite 0.3s' },
+  { x: 31, y: 17, h: 14, anim: 'eq_bounce_4 1.5s ease-in-out infinite 0.1s' },
+];
+const pct = (v: number) => `${(v / 48) * 100}%`;
+
+export const SvgQuantumSound: React.FC<{ className?: string; animated?: boolean }> = ({
+  className = 'w-full h-full',
+  animated = true,
+}) => (
+  // (30 Oct 2026) The moving bars are drawn as plain page elements that move with transform only, so the graphics card
+  // animates them. Before, the SVG bars changed height and position, which made the browser redo the whole screen about
+  // 20 times a second on every tab (most on Stock Requests). Same look, same timing.
+  <span className={`relative block ${className}`} aria-hidden="true">
+    <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className="absolute inset-0 w-full h-full">
+      <defs>
+        <linearGradient id="soundSimpleBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#0d1117" />
+          <stop offset="100%" stopColor="#161b22" />
+        </linearGradient>
+        <linearGradient id="soundWaveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#34d399" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#soundSimpleBg)" />
+      <rect x="2" y="2" width="44" height="44" rx="12" stroke="white" strokeOpacity="0.12" strokeWidth="1" />
+      {!animated && EQ_BARS.map((b) => <rect key={b.x} x={b.x} y={b.y} width="4" height={b.h} rx="2" fill="url(#soundWaveGrad)" />)}
+    </svg>
+    {animated && (
+      <>
+        <style>{`
+          @keyframes eq_bounce_1 { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(2); } }
+          @keyframes eq_bounce_2 { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.5); } }
+          @keyframes eq_bounce_3 { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.6923); } }
+          @keyframes eq_bounce_4 { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.7143); } }
+          @media (prefers-reduced-motion: reduce) { .eq-bar { animation: none !important; } }
+        `}</style>
+        {EQ_BARS.map((b) => (
+          <span
+            key={b.x}
+            className="eq-bar absolute rounded-full"
+            style={{
+              left: pct(b.x), top: pct(b.y), width: pct(4), height: pct(b.h),
+              background: 'linear-gradient(to bottom right, #38bdf8, #34d399)',
+              animation: b.anim, transformOrigin: 'center', willChange: 'transform',
+            }}
+          />
+        ))}
+      </>
+    )}
+  </span>
+);
+
+export const PRESET_META: Record<
+  LogoPresetId,
+  {
+    name: string;
+    description: string;
+    tag: string;
+    Component: React.FC<{ className?: string; animated?: boolean }>;
+  }
+> = {
+  'quantum-sound': {
+    name: 'Sound Box Wave',
+    description: 'Clean acoustic sound frequency equalizer bars inside dark obsidian squircle, identical to the browser favicon.',
+    tag: 'Official Browser Logo',
+    Component: SvgQuantumSound,
+  },
+};
+
+/**
+ * Official Brand Logo Component (Roll back to original browser soundbox equalizer bars)
+ */
+export const AppBrandLogo: React.FC<AppBrandLogoProps> = ({
+  logoUrl,
+  presetId = 'quantum-sound',
+  size = 'md',
+  className = '',
+  showGlow = false,
+  altText = `${APP_NAME} Logo`,
+  animated = true,
+}) => {
+  const [imgError, setImgError] = useState(false);
+  const sizeStyle = SIZE_MAP[size] || SIZE_MAP.md;
+  const ActiveComponent = PRESET_META[presetId]?.Component || SvgQuantumSound;
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [logoUrl]);
+
+  return (
+    <div
+      className={`relative inline-flex items-center justify-center shrink-0 ${sizeStyle.box} ${className}`}
+    >
+      {/* Subtle Ambient Backlight Glow */}
+      {showGlow && (
+        <span
+          className={`absolute inset-0 rounded-xl bg-gradient-to-tr from-sky-500/20 to-emerald-500/15 ${sizeStyle.glow} -z-10 pointer-events-none opacity-80`}
+        />
+      )}
+
+      <div className="w-full h-full flex items-center justify-center">
+        {logoUrl && !imgError ? (
+          <div className="w-full h-full p-0.5 rounded-xl overflow-hidden bg-white/10 backdrop-blur-xs border border-white/20 shadow-xs">
+            <img
+              src={logoUrl}
+              alt={altText}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-contain rounded-lg"
+            />
+          </div>
+        ) : (
+          <ActiveComponent animated={animated} className="w-full h-full select-none" />
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,15 +1,13 @@
 name: Build and publish the Regional portal
 
-# The Regional portal is built from the same source code as the Phnom Penh portal
-# (saymakara/POS-and-SB-Stock-Inventory, branch `regional`) with VITE_EDITION=REGIONAL, which leaves out the stock pages,
-# and with the Regional Supabase project. Published only to Cloudflare Pages:
+# Everything Regional lives in this repository:
+#   portal/          the Regional Management Portal (React + Vite, built with VITE_EDITION=REGIONAL)
+#   merchant-visit/  the staff Merchant Visit app
+# Every push to main builds and publishes both to Cloudflare Pages; "Run workflow" publishes at once:
 #   https://merchant-visit-regional-portal.pages.dev/  (portal)
 #   https://merchant-visit-regional.pages.dev/         (staff Merchant Visit app)
-# Every 30 minutes this checks for new source code and publishes it; "Run workflow" publishes at once.
 
 on:
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -25,47 +23,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Get this repository (Merchant Visit launcher in merchant-visit/)
+      - name: Get this repository
         uses: actions/checkout@v4
         with:
           path: self
 
-      - name: Get the source code (branch regional - the Regional work, kept apart from the Phnom Penh main)
-        uses: actions/checkout@v4
-        with:
-          repository: saymakara/POS-and-SB-Stock-Inventory
-          ref: regional
-          path: src-repo
-
-      - name: Source version
-        id: sha
-        run: echo "sha=$(git -C src-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Already published this version?
-        id: seen
-        uses: actions/cache@v4
-        with:
-          path: .published
-          key: regional-published-${{ steps.sha.outputs.sha }}-${{ hashFiles('self/.github/workflows/deploy.yml', 'self/merchant-visit/**', 'self/.github/pages/**') }}
-
-      - name: Decide
-        id: mark
-        run: |
-          if [ "${{ steps.seen.outputs.cache-hit }}" = "true" ] && [ "${{ github.event_name }}" = "schedule" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"; echo "No new source code: nothing to publish."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"; mkdir -p .published; echo "${{ steps.sha.outputs.sha }}" > .published/sha
-          fi
-
       - name: Setup Node.js
-        if: steps.mark.outputs.changed == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: self/portal/package-lock.json
 
-      - name: Install, check and build (Regional)
-        if: steps.mark.outputs.changed == 'true'
-        working-directory: src-repo
+      - name: Install, check and build the portal (Regional)
+        working-directory: self/portal
         env:
           VITE_EDITION: REGIONAL
           VITE_SUPABASE_URL: ${{ vars.REGIONAL_SUPABASE_URL }}
@@ -84,13 +55,11 @@ jobs:
       # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID.
       # _worker.js sends any other address of these sites (per-upload addresses, old /app/ links) to the two official ones.
       - name: Setup Node.js 22 (Cloudflare's upload tool needs it; the portal build above stays on Node 20)
-        if: steps.mark.outputs.changed == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Publish to Cloudflare Pages
-        if: steps.mark.outputs.changed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -102,13 +71,13 @@ jobs:
             exit 1
           fi
           test -f self/merchant-visit/index.html && test -f self/merchant-visit/reader/zxing_reader.wasm
-          cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json src-repo/dist/
+          cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json self/portal/dist/
           W="npx --yes wrangler@4.166.0"
           LIST="$($W pages project list)"
           has() { printf '%s\n' "$LIST" | grep -Eq "(^|[^a-z0-9-])$1([^a-z0-9-]|$)"; }
           # 1) Portal (management system) at https://<CF_PROJECT>.pages.dev
           has "$CF_PROJECT" || $W pages project create "$CF_PROJECT" --production-branch=main
-          $W pages deploy src-repo/dist --project-name="$CF_PROJECT" --branch=main --commit-dirty=true
+          $W pages deploy self/portal/dist --project-name="$CF_PROJECT" --branch=main --commit-dirty=true
           # 2) Merchant Visit app for staff (the launcher alone) at https://<CF_APP_PROJECT>.pages.dev
           rm -rf cf-app && cp -r self/merchant-visit cf-app && cp self/.github/pages/_headers self/.github/pages/_worker.js self/.github/pages/_routes.json cf-app/
           has "$CF_APP_PROJECT" || $W pages project create "$CF_APP_PROJECT" --production-branch=main
