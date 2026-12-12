@@ -442,6 +442,7 @@ let staffSliceRpcSupported: boolean | null = null;
  */
 let liteRpcSupported: boolean | null = null;
 let refreshNowSupported: boolean | undefined;
+let refreshNowMinAgeSupported: boolean | undefined;   // (12 Dec 2026) kpi_refresh_now(p_from, p_to, p_min_age_s)
 const isMissingRpc = (msg: string | undefined) => /PGRST202|42883|does not exist|not in the stand-in|schema cache/i.test(msg || '');
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function kpiRpc(full: 'kpi_dashboard_summary' | 'kpi_dashboard_staff_slice', args: Record<string, unknown>): Promise<{ data: any; error: { message: string } | null }> {
@@ -1038,10 +1039,12 @@ export function fetchKpiOlderDays(fromYmd: string, before: string): Promise<{ da
 const kpiBorn = new Map<string, number>();
 
 /**
- * `now` (12 Dec 2026): figures calculated at this moment (kpi_refresh_now) - the Refresh / Sync buttons, the 10-minute
- * refresh and My Daily KPI. The server reuses a copy made in the last 20 seconds, so it is never overloaded.
+ * `now` (12 Dec 2026): figures calculated at this moment (kpi_refresh_now). `true` = the Refresh / Sync buttons (the server
+ * reuses a copy made in the last 15 seconds); a number = an automatic refresh that accepts a copy up to that many seconds
+ * old (My Daily KPI 60 s, the 10-minute refresh 600 s), so open screens never recalculate the figures over and over.
  */
-export async function fetchKpiSummary(from: string | null, to: string | null, force = false, now = false): Promise<KpiDashboardData> {
+export async function fetchKpiSummary(from: string | null, to: string | null, force = false, now: boolean | number = false): Promise<KpiDashboardData> {
+  const minAgeS = typeof now === 'number' ? Math.max(0, Math.round(now)) : 0;
   if (now) force = true;
   if (!isSupabaseConfigured) {
     return {
@@ -1089,7 +1092,14 @@ export async function fetchKpiSummary(from: string | null, to: string | null, fo
     }
 
     if (!d && now && refreshNowSupported !== false) {
-      const nowRes = await supabase.rpc('kpi_refresh_now', { p_from: from, p_to: to });
+      let nowRes = minAgeS > 0 && refreshNowMinAgeSupported !== false
+        ? await supabase.rpc('kpi_refresh_now', { p_from: from, p_to: to, p_min_age_s: minAgeS })
+        : await supabase.rpc('kpi_refresh_now', { p_from: from, p_to: to });
+      if (minAgeS > 0 && refreshNowMinAgeSupported !== false && nowRes.error
+          && /^(PGRST202|42883)$/.test(String((nowRes.error as { code?: string }).code || ''))) {
+        refreshNowMinAgeSupported = false;                         // database not updated yet: the 2-value call as before
+        nowRes = await supabase.rpc('kpi_refresh_now', { p_from: from, p_to: to });
+      } else if (minAgeS > 0 && !nowRes.error) refreshNowMinAgeSupported = true;
       if (!nowRes.error) { refreshNowSupported = true; d = unpackKpiLists(nowRes.data); }
       else if (isMissingRpc(nowRes.error.message) || /^(PGRST202|42883)$/.test(String((nowRes.error as { code?: string }).code || ''))) refreshNowSupported = false;   // database not updated yet: as before
       else throw new Error(nowRes.error.message);

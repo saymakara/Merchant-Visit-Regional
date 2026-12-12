@@ -116,7 +116,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   // (9 Dec 2026) a save or a delete shows in the points AT ONCE: the change is kept here and added to the server's
   // figures until the server sends figures recalculated after it (its full recalculation can take a minute or two)
   const [pendingAdj, setPendingAdj] = useState<Array<{ day: string; pts: number; tasks: number; at: number }>>([]);
-  const loadKpi = useCallback(async (force = false, now = false) => {
+  const loadKpi = useCallback(async (force = false, now: boolean | number = false) => {
     const seq = ++kpiSeqRef.current;
     const askedAt = Date.now();
     const r = kpiPeriodRange('MONTH');
@@ -146,7 +146,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   }, []);
   useEffect(() => { void loadKpi(false); }, [loadKpi]);
   // (12 Dec 2026) real time: own points (Merchant Visit app records too) recalculated every minute while shown
-  useEveryWhileVisible(() => { void loadKpi(true, true); }, 60_000);
+  // (12 Dec 2026) a copy up to 60 s old is enough here: a phone record shows within about a minute, quota stays low
+  useEveryWhileVisible(() => { void loadKpi(true, 60); }, 60_000);
   useEffect(() => {
     const onRestored = () => {
       const r = kpiPeriodRange('MONTH');
@@ -196,7 +197,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     // most every 2 minutes, a background tab when shown again). Every phone record used to send 4 requests per open portal.
     let timer = 0;
     // (12 Dec 2026) real time: points recalculated now, at most every 30 s when others' records arrive
-    const points = createRefreshScheduler(() => { void loadKpi(true, true); }, { minGapMs: 30_000 });
+    const points = createRefreshScheduler(() => { void loadKpi(true, 60); }, { minGapMs: 30_000 });
     const unsub = onPortalSync(['kpi', 'mv', 'ho', 'staff'], (changed, info) => {
       if (Date.now() - lastLocalMutationRef.current < 4000) return;
       if (changed.has('ho') || changed.has('mv') || changed.has('staff')) {

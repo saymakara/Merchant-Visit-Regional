@@ -1736,7 +1736,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   // Decoupled period metrics loader: period changes never refetch inventory/SIM pools
   const loadPeriodMetrics = useCallback(
-    async (force = false, now = false) => {
+    async (force = false, now: boolean | number = false) => {
       const seq = ++periodSeqRef.current;
       const isActive = () => seq === periodSeqRef.current;
       const hitKpi = !force ? getCachedKpiSummary(range.kpiFrom, range.kpiTo) : undefined;
@@ -1856,7 +1856,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   }, [loadPeriodMetrics]);
   // (12 Dec 2026) the latest Merchant Visit figures every 10 minutes while the Dashboard is shown
   useEveryWhileVisible(() => {
-    void loadPeriodMetrics(true, true);
+    void loadPeriodMetrics(true, 600);                            // a copy under 10 minutes old is used
     void loadFieldInstalls(true, neededInstallDays, true);
   }, 600_000);
 
