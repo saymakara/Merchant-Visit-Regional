@@ -15,7 +15,7 @@ const full = {
   monthly_staff: [
     { extra: { MV_QR_REFRESHMENT: 1 }, month: '2026-11', adj_pts: 0, cc_supp: 0, sb_maint: 1, staff_id: '10230', branch_id: '433', sb_return: 0, cc_primary: 0, sb_install: 0, sb_replace: 0, staff_name: 'Staff S', branch_name: 'Branch B1', pos_battery: 0, pos_install: 0, pos_replace: 0, khqr_install: 0, khqr_replace: 1, khqr_materials: 3 },
     { extra: { MV_QR_REFRESHMENT: 6, MV_PAYSOUND_ALERT_TELEGRAM: 1 }, month: '2026-11', adj_pts: 0, cc_supp: 0, sb_maint: 0, staff_id: '10386', branch_id: '423', sb_return: 0, cc_primary: 0, sb_install: 12, sb_replace: 0, staff_name: 'Staff K', branch_name: 'Branch B2', pos_battery: 0, pos_install: 0, pos_replace: 0, khqr_install: 31, khqr_replace: 29, khqr_materials: 150 },
-    { extra: { MV_ABA_QR_IN_GOOD_CONDITION: 148 }, month: '2026-11', adj_pts: 0, cc_supp: 0, sb_maint: 0, staff_id: '10435', branch_id: '632', sb_return: 0, cc_primary: 0, sb_install: 9, sb_replace: 0, staff_name: 'Staff V', branch_name: 'Branch K', pos_battery: 0, pos_install: 0, pos_replace: 1, khqr_install: 25, khqr_replace: 114, khqr_materials: 445 },
+    { extra: { MV_KHQR_IN_GOOD_CONDITION: 148 }, month: '2026-11', adj_pts: 0, cc_supp: 0, sb_maint: 0, staff_id: '10435', branch_id: '632', sb_return: 0, cc_primary: 0, sb_install: 9, sb_replace: 0, staff_name: 'Staff V', branch_name: 'Branch K', pos_battery: 0, pos_install: 0, pos_replace: 1, khqr_install: 25, khqr_replace: 114, khqr_materials: 445 },
     { month: '2026-11', staff_id: 'X1', branch_id: '601', staff_name: null, pos_install: 2 },
     { month: '2026-11', staff_id: 'X2', branch_id: '601', branch_name: 'Toul Kork' },
   ],
@@ -36,7 +36,7 @@ const packed = {
     r: [
       [0, '433', 0, 0, 0, { MV_QR_REFRESHMENT: 1 }, 0, 3, 1, '2026-11', 0, 0, 0, 0, 1, 0, 0, '10230', 4],
       [0, '423', 1, 0, 0, { MV_QR_REFRESHMENT: 6, MV_PAYSOUND_ALERT_TELEGRAM: 1 }, 31, 150, 29, '2026-11', 0, 0, 0, 12, 0, 0, 0, '10386', 2],
-      [0, '632', 3, 0, 0, { MV_ABA_QR_IN_GOOD_CONDITION: 148 }, 25, 445, 114, '2026-11', 0, 0, 1, 9, 0, 0, 0, '10435', 6],
+      [0, '632', 3, 0, 0, { MV_KHQR_IN_GOOD_CONDITION: 148 }, 25, 445, 114, '2026-11', 0, 0, 1, 9, 0, 0, 0, '10435', 6],
       [null, '601', null, null, null, null, null, null, null, '2026-11', null, 2, null, null, null, null, null, 'X1', null],
       [null, '601', 5, null, null, null, null, null, null, '2026-11', null, null, null, null, null, null, null, 'X2', null],
     ],
