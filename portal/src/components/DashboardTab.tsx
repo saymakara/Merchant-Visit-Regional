@@ -2578,7 +2578,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           hexColor: CHANNEL_COLORS.cc,
           primaryValue: ccCount,
           primaryUnit: 'onboarded',
-          meta: `${fmtNum(ccSubmittedShow)} applications · ${fmtNum(queues.ccPend)} pending${ccCounts?.waitingDocs ? ` · ${fmtNum(ccCounts.waitingDocs)} waiting docs` : ''}`,
+          meta: IS_REGIONAL ? `${fmtNum(ccSubmittedShow)} applications · ${fmtNum(ccCount)} onboarded` : `${fmtNum(ccSubmittedShow)} applications · ${fmtNum(queues.ccPend)} pending${ccCounts?.waitingDocs ? ` · ${fmtNum(ccCounts.waitingDocs)} waiting docs` : ''}`,
           sharePct: pctOfTotal(ccCount),
         },
       ],
@@ -2910,7 +2910,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       khqr: `${fmtNum(scopedKpiTotals.raw.khqrInstall)} new · ${fmtNum(scopedKpiTotals.raw.khqrReplace)} replace`,
       mv: 'Field visits & merchant support',
       cc: IS_REGIONAL
-        ? `${fmtNum(channelActivity.ccCount)}/${fmtNum(channelActivity.ccSubmittedShow)} confirmed`
+        ? `${fmtNum(channelActivity.ccSubmittedShow)} applications · ${fmtNum(channelActivity.ccCount)} onboarded`
         : `${fmtNum(channelActivity.ccCount)}/${fmtNum(channelActivity.ccSubmittedShow)} confirmed · ${fmtNum(queues.ccPend)} pending`,
     };
     return order

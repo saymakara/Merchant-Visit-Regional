@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { APP_NAME } from './lib/edition';
+import { APP_NAME, IS_REGIONAL } from './lib/edition';
 import { createRoot } from 'react-dom/client';
 // (31 Oct 2026, speed) the app itself loads separately: the sign-in page no longer waits for the whole dashboard code
 // (on a phone it was busy ~1 s before the fields could be used). It starts downloading at once in the background, so it
@@ -96,11 +96,46 @@ if (framed) {
  * (sidebar, top bar, figure cards, chart) with soft placeholders, so the portal appears to fill in rather than
  * replace a spinner; matches the App shell geometry to prevent layout shift.
  */
+/**
+ * (12 Dec 2026) Regional portal: the loading sidebar has exactly the width (244px), header height (72px) and row
+ * positions of the real sidebar (Header.tsx), so nothing moves when the portal replaces it after a refresh.
+ */
+const REG_ROWS: Array<[top: number, kind: 'head' | 'main' | 'sub', w: string]> = [
+  [74, 'head', 'w-16'], [95, 'main', 'w-20'], [139, 'main', 'w-28'], [183, 'main', 'w-24'], [227, 'main', 'w-32'],
+  [271, 'sub', 'w-20'], [304, 'sub', 'w-16'], [338, 'sub', 'w-10'], [372, 'sub', 'w-24'], [406, 'sub', 'w-20'],
+  [448, 'head', 'w-24'], [469, 'main', 'w-24'], [513, 'main', 'w-20'], [557, 'main', 'w-16'],
+];
+function RegionalSidebarSkeleton() {
+  return (
+    <>
+      <div className="hidden md:block shrink-0 w-[244px]" aria-hidden="true" />
+      <div className="sb-sidebar-gradient fixed inset-y-0 left-0 z-40 hidden md:block w-[244px] overflow-hidden" aria-hidden="true">
+        <div className="h-[4.5rem] border-b border-white/12 px-[18px] flex items-center gap-3">
+          <div className="skeleton-dark w-9 h-9 rounded-xl shrink-0" />
+          <div className="space-y-1.5 flex-1">
+            <div className="skeleton-dark h-3 w-32 rounded" />
+            <div className="skeleton-dark h-2.5 w-20 rounded opacity-70" />
+          </div>
+        </div>
+        {REG_ROWS.map(([top, kind, w]) => (
+          <div key={top} className="absolute flex items-center gap-2.5"
+            style={kind === 'head' ? { top, left: 21, height: 18 } : kind === 'main' ? { top, left: 11, width: 222, height: 41, paddingLeft: 12 } : { top, left: 42, width: 190, height: 32, paddingLeft: 12 }}>
+            {kind !== 'head' && <div className={`skeleton-dark ${kind === 'main' ? 'w-5 h-5' : 'w-3.5 h-3.5'} rounded-md opacity-70`} />}
+            <div className={`skeleton-dark ${kind === 'head' ? 'h-2.5 opacity-60' : 'h-3 opacity-70'} ${w} rounded`} />
+          </div>
+        ))}
+        <div className="absolute left-[11px] w-[222px] bottom-[11px] h-[35px] skeleton-dark rounded-xl opacity-75" />
+      </div>
+    </>
+  );
+}
+
 function AppLoading() {
   return (
     <div className="min-h-[100dvh] flex items-start bg-[#f4f7fa]" role="status" aria-label="Loading">
+      {IS_REGIONAL && <RegionalSidebarSkeleton />}
       {/* Real #002F4A Sidebar Skeleton matching Overview + Merchant App Review sub-tree + Operations */}
-      <div className="hidden md:flex flex-col w-[248px] shrink-0 min-h-[100dvh] bg-[#002F4A] px-3.5 py-4" aria-hidden="true">
+      {!IS_REGIONAL && <div className="hidden md:flex flex-col w-[248px] shrink-0 min-h-[100dvh] bg-[#002F4A] px-3.5 py-4" aria-hidden="true">
         <div className="flex items-center gap-2.5 px-1.5 pb-4 mb-3 border-b border-white/10">
           <div className="skeleton-dark w-9 h-9 rounded-xl shrink-0" />
           <div className="space-y-1.5 flex-1">
@@ -153,12 +188,12 @@ function AppLoading() {
         <div className="mt-4 pt-3 border-t border-white/10">
           <div className="skeleton-dark h-9 w-full rounded-xl opacity-75" />
         </div>
-      </div>
+      </div>}
 
       {/* Main Content Area matching real Dashboard layout */}
       <div className="flex-1 min-w-0 min-h-[100dvh] flex flex-col loading-in" aria-hidden="true">
         {/* Top Header */}
-        <div className="h-16 border-b border-slate-200/80 bg-white px-5 flex items-center gap-3.5">
+        <div className={`${IS_REGIONAL ? 'h-[4.5rem]' : 'h-16'} border-b border-slate-200/80 bg-white px-5 flex items-center gap-3.5`}>
           <div className="skeleton h-9 w-9 rounded-xl shrink-0" />
           <div className="skeleton h-9 flex-1 max-w-sm rounded-xl" />
           <div className="ml-auto flex items-center gap-2.5">

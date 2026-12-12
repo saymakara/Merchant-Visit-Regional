@@ -166,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             { id: 'mobile_sync_sb', label: 'Sound Box', icon: Volume2, iconColor: 'text-[#a2a5e0]', count: IS_REGIONAL ? undefined : reviewCounts?.sb },
             { id: 'mobile_sync_khqr', label: 'KHQR', icon: QrCode, iconColor: 'text-[#74b9ff]' },
             { id: 'mobile_sync_visit', label: 'Merchant Visit', icon: ClipboardList, iconColor: 'text-[#52b788]' },
-            { id: 'mobile_sync_cc', label: 'Credit Card', icon: CreditCard, iconColor: 'text-amber-400', count: reviewCounts?.cc || undefined },
+            { id: 'mobile_sync_cc', label: 'Credit Card', icon: CreditCard, iconColor: 'text-amber-400', count: IS_REGIONAL ? undefined : reviewCounts?.cc || undefined },
           ],
         },
       ],
