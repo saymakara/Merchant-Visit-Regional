@@ -100,6 +100,7 @@ import {
   Activity,
   Inbox,
   Building2,
+  Users,
 } from 'lucide-react';
 
 /** Battery policy defaults (same values as AppSettings defaults). App can pass the live settings values as props. */
@@ -1015,7 +1016,7 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
               Monthly POS &amp; Sound Box Installations
             </h3>
             <p className={`text-[12px] truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Merchant Visit app (approved &amp; pending) · trailing {horizonMonths} months
+              {IS_REGIONAL ? 'Merchant Visit app' : 'Merchant Visit app (approved & pending)'} · trailing {horizonMonths} months
             </p>
           </div>
         </div>
@@ -1072,7 +1073,7 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
                 isLight ? 'text-[#004e75] hover:text-[#002F4A]' : 'text-sky-400 hover:text-sky-300'
               }`}
             >
-              App Review <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              {IS_REGIONAL ? 'App Records' : 'App Review'} <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -1121,7 +1122,7 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
           >
             {loading
               ? 'Loading Merchant Visit records…'
-              : `${horizonMonths}M · ${fmtNum(data.totalInstalls)}${data.pendingTotal > 0 ? ` (${fmtNum(data.pendingTotal)} pending)` : ' submitted'}`}
+              : `${horizonMonths}M · ${fmtNum(data.totalInstalls)}${!IS_REGIONAL && data.pendingTotal > 0 ? ` (${fmtNum(data.pendingTotal)} pending)` : ' submitted'}`}
           </span>
         </div>
 
@@ -2531,7 +2532,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           hexColor: CHANNEL_COLORS.sb,
           primaryValue: sbCount,
           primaryUnit: 'tasks',
-          meta: `${fmtNum(hardwareSummary.sb)} units in stock · ${fmtNum(queues.sbField)} awaiting review`,
+          meta: IS_REGIONAL
+            ? `${fmtNum(raw.sbInstall)} install · ${fmtNum(raw.sbReplace)} replace`
+            : `${fmtNum(hardwareSummary.sb)} units in stock · ${fmtNum(queues.sbField)} awaiting review`,
           sharePct: pctOfTotal(sbCount),
         },
         {
@@ -2545,7 +2548,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           hexColor: CHANNEL_COLORS.pos,
           primaryValue: posCount,
           primaryUnit: 'tasks',
-          meta: `${fmtNum(hardwareSummary.pos)} units in stock · ${fmtNum(queues.posField)} awaiting review`,
+          meta: IS_REGIONAL
+            ? `${fmtNum(raw.posInstall)} install · ${fmtNum(raw.posReplace)} replace`
+            : `${fmtNum(hardwareSummary.pos)} units in stock · ${fmtNum(queues.posField)} awaiting review`,
           sharePct: pctOfTotal(posCount),
         },
         {
@@ -2895,11 +2900,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const order = ['pos', 'sb', 'khqr', 'mv', 'cc'] as const;
     const byId = new Map(channelActivity.rows.map((r) => [r.id, r]));
     const footerById: Record<(typeof order)[number], string> = {
-      pos: `${fmtNum(hardwareSummary.pos)} in stock · ${fmtNum(queues.posField)} pending`,
-      sb: `${fmtNum(hardwareSummary.sb)} in stock · ${fmtNum(queues.sbField)} pending`,
+      // (12 Dec 2026) Regional portal: no stock and no approval - what was done instead
+      pos: IS_REGIONAL
+        ? `${fmtNum(scopedKpiTotals.raw.posInstall)} install · ${fmtNum(scopedKpiTotals.raw.posReplace)} replace`
+        : `${fmtNum(hardwareSummary.pos)} in stock · ${fmtNum(queues.posField)} pending`,
+      sb: IS_REGIONAL
+        ? `${fmtNum(scopedKpiTotals.raw.sbInstall)} install · ${fmtNum(scopedKpiTotals.raw.sbReplace)} replace`
+        : `${fmtNum(hardwareSummary.sb)} in stock · ${fmtNum(queues.sbField)} pending`,
       khqr: `${fmtNum(scopedKpiTotals.raw.khqrInstall)} new · ${fmtNum(scopedKpiTotals.raw.khqrReplace)} replace`,
       mv: 'Field visits & merchant support',
-      cc: `${fmtNum(channelActivity.ccCount)}/${fmtNum(channelActivity.ccSubmittedShow)} confirmed · ${fmtNum(queues.ccPend)} pending`,
+      cc: IS_REGIONAL
+        ? `${fmtNum(channelActivity.ccCount)}/${fmtNum(channelActivity.ccSubmittedShow)} confirmed`
+        : `${fmtNum(channelActivity.ccCount)}/${fmtNum(channelActivity.ccSubmittedShow)} confirmed · ${fmtNum(queues.ccPend)} pending`,
     };
     return order
       .map((id) => {
@@ -3826,8 +3838,60 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </div>
           </button>
 
-          {/* KPI 3: Approval Queue */}
-          {(() => {
+          {/* KPI 3 (Regional portal): Active Staff - no approval queue in the Regional portal */}
+          {IS_REGIONAL && (() => {
+            const totalStaff = (mvStaff?.staff || []).filter((m) => m.active !== false).length;
+            const active = scopedKpiTotals.activeStaffCount;
+            const pct = totalStaff > 0 ? Math.round((active / totalStaff) * 100) : 0;
+            return (
+          <div
+            role={onNavigateTab ? 'button' : undefined}
+            tabIndex={onNavigateTab ? 0 : undefined}
+            onClick={() => onNavigateTab?.('kpi_performance')}
+            onKeyDown={(e) => {
+              if (!onNavigateTab) return;
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateTab('kpi_performance'); }
+            }}
+            title={`Staff who recorded at least one task in ${activePeriodLabel} · click to open KPI Performance`}
+            data-testid="active-staff-card"
+            className={`${kpiCardClass} ${kpiInteractiveClass} rounded-[18px] px-4 py-3.5 flex flex-col justify-between min-w-0 silk-lift`}
+            style={{ '--silk-i': 2 } as React.CSSProperties}
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span data-kpi-title className={`text-xs font-semibold ${kpiSubtextClass}`}>Active Staff</span>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${isLight ? 'bg-emerald-500/15 text-emerald-600' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                  <Users className="w-4 h-4" aria-hidden="true" />
+                </div>
+              </div>
+              <div className="mt-2 flex items-end justify-between gap-2">
+                <div className="min-w-0">
+                  <div className={`text-2xl sm:text-[27px] font-bold font-figure tabular-nums tracking-tight leading-none ${kpiHeadingClass}`}>
+                    <FigureSlot pending={kpiPending}><Odometer value={active} format duration={220} /></FigureSlot>
+                  </div>
+                  {kpiPending ? (
+                    <span className="mt-1.5 inline-block skeleton h-4 w-12 rounded-full" aria-hidden="true" />
+                  ) : (
+                    <span className={`mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none ${isLight ? 'bg-emerald-500/10 text-emerald-700' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                      {pct}% of {fmtNum(totalStaff)} staff
+                    </span>
+                  )}
+                </div>
+                <div className={`w-20 h-2 rounded-full overflow-hidden shrink-0 mb-1 ${isLight ? 'bg-slate-200/80' : 'bg-white/10'}`} aria-hidden="true">
+                  <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, pct)}%` }} />
+                </div>
+              </div>
+            </div>
+            <div className={`flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-[11px] ${kpiSubtextClass} mt-2.5 pt-2 border-t ${kpiFooterBorderClass}`}>
+              <span>{fmtNum(scopedKpiTotals.activeBranchCount)} branches active</span>
+              <span className={`font-semibold whitespace-nowrap group-hover:underline ${isLight ? 'text-[#002F4A]' : 'text-slate-200'}`}>KPI Performance</span>
+            </div>
+          </div>
+            );
+          })()}
+
+          {/* KPI 3: Approval Queue (not in the Regional portal) */}
+          {!IS_REGIONAL && (() => {
             const primaryQueueTab =
               queues.posField > 0
                 ? 'mobile_sync'

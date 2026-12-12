@@ -120,8 +120,10 @@ const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as c
 /** POS Terminal unless the record says Sound Box (the same rule as the row label) */
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
 const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
-const GRID =
-  'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_76px_84px]';
+// (12 Dec 2026) Regional portal: no Status column (no approval step - every record is simply recorded)
+const GRID = IS_REGIONAL
+  ? 'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_84px]'
+  : 'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_76px_84px]';
 const CACHE_KEY = 'fe_review_cache_v6';
 
 // one formatter, reused for every row (same text as toLocaleString with these options, ~20x faster)
@@ -870,11 +872,12 @@ export const FieldReviewTab: React.FC<Props> = ({
     downloadCsv(`Merchant_App_Review_${typeFilter === 'Sound Box' ? 'Sound_Box' : typeFilter === 'POS Terminal' ? 'POS_Terminal' : 'All'}`,
       ['Record ID', 'Device No', 'Revision', 'Date Sent', 'Recorded At', 'Device Type', 'Record Type', 'Serial', 'Old Serial', 'Old Battery', 'New Battery',
         'MID', 'TID', 'Terminal Name', 'Outlet Name', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Latitude', 'Longitude', 'Warnings',
-        'Status', 'Reviewed By', 'Reviewed At', 'Review Note', 'Remarks'],
+        // Regional portal: no review step, so no review columns
+        ...(IS_REGIONAL ? [] : ['Status', 'Reviewed By', 'Reviewed At', 'Review Note']), 'Remarks'],
       list.map((e) => [e.sourceRecordId, e.unitNo, e.revision, csvTime(e.receivedAt), csvTime(e.recordedAt), devType(e), KIND_LABEL[viewKind(e)] || e.kind,
         e.serial, e.oldSerial, e.oldBattery, e.newBattery, e.mid, e.tid, e.terminalName, e.outletName, e.staffId, e.staffName, e.branchText, e.branchId,
-        e.latitude, e.longitude, (e.issues || []).map((i) => i.text).join(' | '), STATUS_LABEL[e.status] || e.status, e.reviewedByName,
-        csvTime(e.reviewedAt), e.reviewNote, e.remarks]));
+        e.latitude, e.longitude, (e.issues || []).map((i) => i.text).join(' | '),
+        ...(IS_REGIONAL ? [] : [STATUS_LABEL[e.status] || e.status, e.reviewedByName, csvTime(e.reviewedAt), e.reviewNote]), e.remarks]));
     return list.length;
   }, [filter, query, inScope, recordTypeFilter, typeFilter, hasDateFilter, effRange.from, effRange.to]);
 
@@ -1127,7 +1130,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                   ? 'Sound Box records from the Merchant Visit app: installations, replacements, maintenance and returns, recorded as submitted.'
                   : 'Sound Box records from the Merchant Visit app: installations, replacements, maintenance and returns. Approve to update the stock, or reject with a reason.'
                 : IS_REGIONAL
-                  ? 'POS Terminal records from the Merchant Visit app, recorded as submitted. No approval is needed.'
+                  ? 'POS Terminal records from the Merchant Visit app: installations and replacements, recorded as submitted.'
                   : 'Merchant Visit app records. Approve to update stock, or reject. Offline counts need no approval.'}
             </p>
           </div>
@@ -1508,10 +1511,12 @@ export const FieldReviewTab: React.FC<Props> = ({
             <SortBtn k="branch" sort={sort} onSort={toggleSort}>
               Staff / Branch
             </SortBtn>
+            {!IS_REGIONAL && (
             <SortBtn k="status" sort={sort} onSort={toggleSort}>
               Status
             </SortBtn>
-            <span className="text-right">Decision</span>
+            )}
+            <span className="text-right">{IS_REGIONAL ? 'Details' : 'Decision'}</span>
           </div>
 
           {loadingFirst && (
@@ -1814,6 +1819,7 @@ const ReviewRow = memo(function ReviewRow({
 
           </span>
         </span>
+        {!IS_REGIONAL && (
         <span className="leading-snug">
           <span
             className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-normal border ${
@@ -1829,6 +1835,7 @@ const ReviewRow = memo(function ReviewRow({
             {STATUS_LABEL[e.status].length > 12 ? 'Closed' : STATUS_LABEL[e.status]}
           </span>
         </span>
+        )}
         <span className="flex justify-end">
           <button
             type="button"
