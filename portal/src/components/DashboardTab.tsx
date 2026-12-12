@@ -32,6 +32,7 @@ import { getCachedStaff, loadStaff, onStaffList } from '../services/staffCache';
 import { getCachedAudit } from '../services/auditCache';
 import { getPerfSnapshot, percentile } from '../utils/perfMonitor';
 import { onPortalSync, createRefreshScheduler, type SyncDomain, type SyncInfo } from '../utils/portalSync';
+import { useEveryWhileVisible } from '../utils/useEveryWhileVisible';
 import { IS_REGIONAL } from '../lib/edition';
 import {
   fetchMonthlyInstallFieldEvents,
@@ -1735,7 +1736,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   // Decoupled period metrics loader: period changes never refetch inventory/SIM pools
   const loadPeriodMetrics = useCallback(
-    async (force = false) => {
+    async (force = false, now = false) => {
       const seq = ++periodSeqRef.current;
       const isActive = () => seq === periodSeqRef.current;
       const hitKpi = !force ? getCachedKpiSummary(range.kpiFrom, range.kpiTo) : undefined;
@@ -1744,7 +1745,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       if (hitCc) setCcCounts(hitCc);
       setSyncing(!hitKpi || force);
 
-      const kpiTask = fetchKpiSummary(range.kpiFrom, range.kpiTo, force)
+      const kpiTask = fetchKpiSummary(range.kpiFrom, range.kpiTo, force, now)
         .then((val) => {
           if (isActive() && val) setKpiData(val);
         })
@@ -1842,7 +1843,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     syncAllBusyRef.current = true;
     setSyncing(true);
     await Promise.allSettled([
-      loadPeriodMetrics(true),
+      loadPeriodMetrics(true, true),                              // (12 Dec 2026) KPI figures calculated now
       loadInventoryAndSims(true),
       loadFieldInstalls(true, neededInstallDays, true),
     ]);
@@ -1853,6 +1854,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   useEffect(() => {
     void loadPeriodMetrics(false);
   }, [loadPeriodMetrics]);
+  // (12 Dec 2026) the latest Merchant Visit figures every 10 minutes while the Dashboard is shown
+  useEveryWhileVisible(() => {
+    void loadPeriodMetrics(true, true);
+    void loadFieldInstalls(true, neededInstallDays, true);
+  }, 600_000);
 
   useEffect(() => {
     void loadInventoryAndSims(false);
@@ -3669,7 +3675,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     ? 'hover:bg-slate-100/80 text-slate-700'
                     : 'hover:bg-slate-800 text-slate-200'
                 }`}
-                title="Refresh now (updates automatically every 5 minutes)"
+                title="Refresh now (updates automatically every 10 minutes)"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLight ? 'text-[#004e75]' : 'text-sky-400'} ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span>Sync</span>
