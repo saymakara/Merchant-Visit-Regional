@@ -207,8 +207,20 @@
     });
   }
   window.addEventListener('scroll', function () {
-    if (!window.visualViewport || Math.abs(visualViewport.height - window.innerHeight) < 120) zeroScroll();
+    if (authOn || !window.visualViewport || Math.abs(visualViewport.height - window.innerHeight) < 120) zeroScroll();
+    if (authOn) holdAuth();
   }, { passive: true });
+  // ---- (v25) sign-in page: when the keyboard opens, iPhone slides this whole page up to show the field, which moved the
+  // sign-in logo and header. The sign-in fields already sit above the keyboard, so while the sign-in page is on screen
+  // this page stays at the top and the form is held exactly where it was (no movement, full logo and header).
+  var authOn = false;
+  function holdAuth() {
+    if (!authOn) { if (frame.style.transform) frame.style.transform = ''; return; }
+    zeroScroll();
+    var y = window.visualViewport && visualViewport.scale === 1 ? Math.max(0, Math.round(visualViewport.offsetTop)) : 0;
+    frame.style.transform = y ? 'translate3d(0,' + y + 'px,0)' : '';
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('scroll', function () { if (authOn) holdAuth(); }); visualViewport.addEventListener('resize', function () { if (authOn) holdAuth(); }); }
   try { if (tg && tg.onEvent) tg.onEvent('viewportChanged', function (e) { if (e && e.isStateStable) turned(); }); } catch (e) { /* older Telegram */ }
   var t0 = null;
   document.addEventListener('touchstart', function (e) { var t = e.touches[0]; t0 = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
@@ -320,7 +332,7 @@
       if (m.morph) { morphApp = true; clearTimeout(fallTimer); fallTimer = setTimeout(fadeOut, 2500); }   // (v22/3.96.2) never stuck: 2.5 s at most
       appWin = ev.source; appOrigin = ev.origin;                           // (v8) for Telegram full-screen updates
       lastTop = topInset();
-      return reply({ location: canTg, launcher: 24, morph: !handed, top: lastTop });
+      return reply({ location: canTg, launcher: 25, morph: !handed, top: lastTop });
     }
     if (m.type === 'ready') {                                             // the form is on screen: hand over
       var box = m.logo && typeof m.logo.x === 'number' ? m.logo : null;
@@ -351,6 +363,7 @@
     if (m.type === 'session_clear') { sessClear(); return reply({ ok: true }); }
     if (m.type === 'keep_set') { return reply({ ok: keepSet(m.k, m.v) }); }                     // (v24)
     if (m.type === 'keep_get') { keepGet(m.k, function (v) { reply({ v: v || '' }); }); return; }
+    if (m.type === 'auth') { authOn = !!m.on; holdAuth(); return; }   // (v25) sign-in page on screen: keep it still above the keyboard
     if (m.type === 'theme') { setBars(m.bar, m.bg); return; }          // the form's Light / Dark mode: Telegram's top bar follows
     if (m.type === 'location_settings') {                                   // "Open settings" in the form
       try { lm.openSettings(); }
