@@ -407,7 +407,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     if (!failed.length) setNote('');
     if (done.length) {
       lastLocalMutationRef.current = Date.now();
-      emitPortalSync(['ho', 'kpi'], { broadcast: true });   // (9 Dec 2026) 'ho', not 'mv': no Merchant Visit reload in every portal
+      emitPortalSync(['ho', 'kpi', 'audit'], { broadcast: true });   // (12 Dec 2026) 'audit': Audit Trail shows the new record at once   // (9 Dec 2026) 'ho', not 'mv': no Merchant Visit reload in every portal
       try { setEntries(await fetchHoEntries(LOAD_DAYS, true)); } catch { /* the next refresh shows them */ }
       void loadKpi(true);
       triggerToast(`Saved (${fmtDay(day)}): ${done.length} task${done.length === 1 ? '' : 's'}. KPI Performance updated.`);
@@ -434,6 +434,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     try {
       await deleteHoEntry(e.batch);
       setEntries((list) => list.filter((x) => x.batch !== e.batch));
+      emitPortalSync(['audit'], { broadcast: true });   // (12 Dec 2026) Audit Trail shows the delete at once
       setPendingAdj((list) => [...list, { day: e.day, pts: -e.qty * taskPts(e.code), tasks: -e.qty, at: Date.now() }]);
       void loadKpi(true);
       triggerToast('Entry deleted. Your points are updated; KPI Performance follows within a minute or two.');
