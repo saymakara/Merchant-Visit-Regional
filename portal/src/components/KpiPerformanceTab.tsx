@@ -51,6 +51,7 @@ import {
 import { AfterPaint } from './AfterPaint';
 import { MeasuredChart } from './MeasuredChart';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
+import { useEveryWhileVisible } from '../utils/useEveryWhileVisible';
 
 const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
 
@@ -1570,13 +1571,13 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   }, [range.from, range.to]);
 
   const seqRef = useRef(0);
-  const loadImpl = useCallback(async (quiet: boolean, force = false) => {
+  const loadImpl = useCallback(async (quiet: boolean, force = false, now = false) => {
     const seq = ++seqRef.current;
     const hit = getCachedKpiSummary(range.from, range.to);
     if (hit) setData(hit);
     setLoading((force || !hit) && !quiet);
     try {
-      const res = await fetchKpiSummary(range.from, range.to, force);
+      const res = await fetchKpiSummary(range.from, range.to, force, now);
       if (seq !== seqRef.current) return;
       setData(res);
       setLoadError('');
@@ -1592,8 +1593,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const forceReload = useCallback(async () => {
     if (reloadBusyRef.current) return;                             // (10 Dec 2026) one manual refresh at a time
     reloadBusyRef.current = true;
-    try { await loadImpl(false, true); } finally { reloadBusyRef.current = false; }
+    try { await loadImpl(false, true, true); } finally { reloadBusyRef.current = false; }   // (12 Dec 2026) calculated now
   }, [loadImpl]);
+  // (12 Dec 2026) the latest Merchant Visit figures every 10 minutes while the page is shown
+  useEveryWhileVisible(() => { void loadImpl(true, true, true); }, 600_000);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -5417,7 +5420,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               type="button"
               onClick={forceReload}
               aria-label="Refresh KPI Performance"
-              title="Refresh now (updates automatically every 5 minutes)"
+              title="Refresh now (updates automatically every 10 minutes)"
               className="group relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl active:scale-[0.985] transition-all duration-150 font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90"
               data-allow-repeat
             >
