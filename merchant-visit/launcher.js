@@ -234,10 +234,23 @@
   // this page stays at the top and the form is held exactly where it was (no movement, full logo and header).
   var authOn = false;
   function holdAuth() {
-    if (!authOn) { if (frame.style.transform) frame.style.transform = ''; return; }
+    if (!authOn) { if (frame.style.transform) frame.style.transform = ''; tellKb(); return; }
     zeroScroll();
     var y = window.visualViewport && visualViewport.scale === 1 ? Math.max(0, Math.round(visualViewport.offsetTop)) : 0;
     frame.style.transform = y ? 'translate3d(0,' + y + 'px,0)' : '';
+    tellKb();
+  }
+  // (v29) the page is held still, so the form cannot see the keyboard: tell it where the keyboard starts (in the form's
+  // own coordinates), so Change PIN / Forgot PIN fields low on the page are moved up just enough, never under the keyboard.
+  var kbSent = '';
+  function tellKb() {
+    if (!appWin || !window.visualViewport) return;
+    var vv = window.visualViewport, open = authOn && vv.scale === 1 && window.innerHeight - vv.height > 120;
+    var bottom = open ? Math.round(vv.offsetTop + vv.height - frame.getBoundingClientRect().top) : 0;
+    var key = open + ':' + bottom;
+    if (key === kbSent) return;
+    kbSent = key;
+    try { appWin.postMessage({ mva: 1, type: 'kb', open: open, bottom: bottom }, appOrigin); } catch (e) { /* form closed */ }
   }
   if (window.visualViewport) { visualViewport.addEventListener('scroll', function () { if (authOn) holdAuth(); }); visualViewport.addEventListener('resize', function () { if (authOn) holdAuth(); }); }
   try { if (tg && tg.onEvent) tg.onEvent('viewportChanged', function (e) { fitSoon(); if (e && e.isStateStable) turned(); }); } catch (e) { /* older Telegram */ }
@@ -352,7 +365,7 @@
       if (m.morph) { morphApp = true; clearTimeout(fallTimer); fallTimer = setTimeout(fadeOut, 2500); }   // (v22/3.96.2) never stuck: 2.5 s at most
       appWin = ev.source; appOrigin = ev.origin;                           // (v8) for Telegram full-screen updates
       lastTop = topInset();
-      return reply({ location: canTg, launcher: 28, morph: !handed, top: lastTop });
+      return reply({ location: canTg, launcher: 29, morph: !handed, top: lastTop });
     }
     if (m.type === 'ready') {                                             // the form is on screen: hand over
       var box = m.logo && typeof m.logo.x === 'number' ? m.logo : null;
