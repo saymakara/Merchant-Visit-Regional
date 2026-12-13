@@ -365,7 +365,7 @@
       if (m.morph) { morphApp = true; clearTimeout(fallTimer); fallTimer = setTimeout(fadeOut, 2500); }   // (v22/3.96.2) never stuck: 2.5 s at most
       appWin = ev.source; appOrigin = ev.origin;                           // (v8) for Telegram full-screen updates
       lastTop = topInset();
-      return reply({ location: canTg, launcher: 29, morph: !handed, top: lastTop });
+      return reply({ location: canTg, launcher: 30, morph: !handed, top: lastTop });
     }
     if (m.type === 'ready') {                                             // the form is on screen: hand over
       var box = m.logo && typeof m.logo.x === 'number' ? m.logo : null;
@@ -399,6 +399,23 @@
     if (m.type === 'settle') { settle(); return; }                        // (v27) the form's keyboard closed: page back to the top, frame re-measured
     if (m.type === 'auth') { authOn = !!m.on; holdAuth(); return; }   // (v25) sign-in page on screen: keep it still above the keyboard
     if (m.type === 'theme') { setBars(m.bar, m.bg); return; }          // the form's Light / Dark mode: Telegram's top bar follows
+    if (m.type === 'open_link') {                                         // (v30) a link in the form (e.g. "Open bot"): Telegram does not open links from inside the frame
+      var u = String(m.url || '');
+      if (!tg || !/^https:\/\/[^\s"'<>]+$/.test(u) || u.length > 2048) return reply({ ok: false });
+      try {
+        if (/^https:\/\/t\.me\//.test(u) && tg.openTelegramLink) tg.openTelegramLink(u);
+        else if (tg.openLink) tg.openLink(u);
+        else return reply({ ok: false });
+        return reply({ ok: true });
+      } catch (e) { return reply({ ok: false }); }
+    }
+    if (m.type === 'write_access') {                                      // (v30) "Allow & send": Telegram asks the user to let the bot send them messages
+      try {
+        if (!tg || !tg.requestWriteAccess || !(tg.isVersionAtLeast && tg.isVersionAtLeast('6.9'))) return reply({ ok: false });
+        tg.requestWriteAccess(function (granted) { reply({ ok: !!granted }); });
+      } catch (e) { reply({ ok: false }); }
+      return;
+    }
     if (m.type === 'location_settings') {                                   // "Open settings" in the form
       try { lm.openSettings(); }
       catch (e) { try { window.Telegram.WebView.postEvent('web_app_open_location_settings', false); } catch (e2) { /* not available */ } }
