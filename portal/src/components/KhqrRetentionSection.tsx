@@ -1,11 +1,13 @@
 import { memo, useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Database, Loader2, Save, Trash2, Lock } from 'lucide-react';
-import { KhqrRetention, deleteKhqrMonth, fetchKhqrRetention, setKhqrKeepMonths } from '../services/khqrRetentionService';
+import { ChevronDown, Database, Loader2, Save, Trash2, Lock, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { KhqrDeleteScope, KhqrRetention, deleteKhqrMonth, fetchKhqrRetention, setKhqrKeepMonths } from '../services/khqrRetentionService';
 
 /**
  * (21 Nov 2026, owner) Settings > Data: KHQR Installation data kept on the server. The details are kept N months (default 2 on Free Tier);
  * older months are deleted at night. A Super Admin chooses N and can delete one month's details now. KPI Performance and the
  * dashboards keep their totals after the night clean-up. (28 Nov 2026) The Delete button removes a month completely, totals included.
+ * (13 Dec 2026, owner) Delete asks first: "Details only" (default: KPI Performance and Dashboard still count the month) or
+ * "Everything" (the month counts 0). Details only needs regional_khqr_delete_keep_kpi.sql in the database.
  */
 interface Props { isSuperAdmin: boolean; toast: (m: string) => void }
 const BASE_MONTHS = [1, 2, 3, 6];
@@ -21,6 +23,8 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
   const [keep, setKeep] = useState(6);
   const [busy, setBusy] = useState<string>('');            // '' | 'save' | month being deleted
   const [progress, setProgress] = useState('');
+  const [ask, setAsk] = useState<{ ym: string; n: number; has: boolean } | null>(null);   // (13 Dec 2026) the Delete choice
+  const [scope, setScope] = useState<KhqrDeleteScope>('details');
   const load = useCallback(async () => {
     try { const r = await fetchKhqrRetention(); setInfo(r); setKeep(r.keepMonths); setErr(''); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
@@ -35,13 +39,20 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
     catch (e) { toast(`Not saved: ${e instanceof Error ? e.message : String(e)}`); }
     finally { setBusy(''); }
   };
-  const remove = async (ym: string, n: number) => {
-    // (28 Nov 2026, owner) a deleted month is deleted completely: details AND totals
-    if (!window.confirm(`Delete ALL KHQR Installation data of ${label(ym)}${n ? ` (${fmt(n)} records)` : ' (totals)'}?\n\nThe entries, merchant names, photo links, GPS and the month's totals are removed for good. ${label(ym)} will count 0 KHQR on the KHQR page, in KPI Performance and on the Dashboard.\n\nThis cannot be undone.`)) return;
-    setBusy(ym); setProgress('');
+  const askDelete = (ym: string, n: number, has: boolean) => {
+    setScope(has && info?.canKeepTotals ? 'details' : 'all');          // details only is the default whenever it is possible
+    setAsk({ ym, n, has });
+  };
+  const remove = async () => {
+    if (!ask) return;
+    const { ym } = ask, sc = scope;
+    if (sc === 'all' && !window.confirm(`Delete EVERYTHING of ${label(ym)}, totals included?\n\n${label(ym)} will count 0 KHQR on the KHQR page, in KPI Performance and on the Dashboard. Staff points of that month go down.\n\nThis cannot be undone.`)) return;
+    setAsk(null); setBusy(ym); setProgress('');
     try {
-      const done = await deleteKhqrMonth(ym, (removed, left) => setProgress(left > 0 ? `${fmt(removed)} deleted · ${fmt(left)} to go…` : ''));
-      toast(`${label(ym)}: KHQR data deleted${done ? ` (${fmt(done)} records)` : ''} · totals removed too: the month now counts 0 in KHQR, KPI Performance and Dashboard.`);
+      const done = await deleteKhqrMonth(ym, sc, (removed, left) => setProgress(left > 0 ? `${fmt(removed)} deleted · ${fmt(left)} to go…` : ''));
+      toast(sc === 'all'
+        ? `${label(ym)}: KHQR data deleted${done ? ` (${fmt(done)} records)` : ''} · totals removed too: the month now counts 0 in KHQR, KPI Performance and Dashboard.`
+        : `${label(ym)}: KHQR details deleted${done ? ` (${fmt(done)} records)` : ''} · totals kept: KPI Performance and Dashboard still count the month.`);
       await load();
     } catch (e) { toast(`Not deleted: ${e instanceof Error ? e.message : String(e)}`); await load(); }
     finally { setBusy(''); setProgress(''); }
@@ -53,7 +64,7 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
         <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center"><Database className="w-4 h-4" /></div>
         <div className="min-w-0">
           <h3 className="text-sm font-extrabold text-zinc-900">KHQR Installation data kept</h3>
-          <p className="text-[11px] text-slate-500">Details are kept on the server for the months below; older months are deleted at night. The night clean-up keeps the totals (KPI Performance, Dashboard); <strong>Delete</strong> removes a month completely, totals included.</p>
+          <p className="text-[11px] text-slate-500">Details are kept on the server for the months below; older months are deleted at night. The night clean-up keeps the totals (KPI Performance, Dashboard). <strong>Delete</strong> asks first: details only (totals kept) or everything.</p>
         </div>
       </div>
       {err ? <p className="text-xs text-rose-600" role="alert">{err}</p> : !info ? (
@@ -109,8 +120,8 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
                       </td>
                       <td className="py-2 text-right">
                         {isSuperAdmin && (has || totals) && !m.current && (
-                          <button type="button" onClick={() => remove(m.month, m.entries + m.attempts)} disabled={!!busy}
-                            aria-label={`Delete all KHQR data of ${label(m.month)}`} title="Deletes the details and the totals of the month (counts 0 in KPI and Dashboard)"
+                          <button type="button" onClick={() => askDelete(m.month, m.entries + m.attempts, has)} disabled={!!busy}
+                            aria-label={`Delete KHQR data of ${label(m.month)}`} title={has ? 'Delete the details of the month (you choose whether the totals stay)' : 'Delete the totals of the month (counts 0 in KPI and Dashboard)'}
                             className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed">
                             {busy === m.month ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />} {has ? 'Delete month' : 'Delete totals'}
                           </button>
@@ -124,6 +135,46 @@ export const KhqrRetentionSection = memo(function KhqrRetentionSection({ isSuper
             </table>
           </div>
         </>
+      )}
+      {ask && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40" role="dialog" aria-modal="true" aria-labelledby="khqrDelTitle"
+          onClick={(e) => { if (e.target === e.currentTarget) setAsk(null); }} onKeyDown={(e) => { if (e.key === 'Escape') setAsk(null); }}>
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-slate-200 p-5 space-y-4">
+            <div>
+              <h4 id="khqrDelTitle" className="text-sm font-extrabold text-zinc-900">Delete KHQR data of {label(ask.ym)}</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">{ask.has ? `${fmt(ask.n)} records (entries, merchant names, photo links, GPS)` : 'Only the totals of this month are left.'}</p>
+            </div>
+            <div className="space-y-2" role="radiogroup" aria-label="What to delete">
+              {ask.has && (
+                <label className={`flex gap-3 rounded-xl border p-3 cursor-pointer ${scope === 'details' ? 'border-emerald-400 bg-emerald-50/60' : 'border-slate-200'} ${!info?.canKeepTotals ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                  <input type="radio" name="khqrDelScope" className="mt-0.5 accent-emerald-600" checked={scope === 'details'} disabled={!info?.canKeepTotals} onChange={() => setScope('details')} />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Details only · KPI kept (Recommended)</span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">{info?.canKeepTotals
+                      ? 'The records are deleted. KPI Performance, the Dashboard and the KHQR trend still count this month.'
+                      : 'Needs the database update regional_khqr_delete_keep_kpi.sql first.'}</span>
+                  </span>
+                </label>
+              )}
+              <label className={`flex gap-3 rounded-xl border p-3 cursor-pointer ${scope === 'all' ? 'border-rose-400 bg-rose-50/60' : 'border-slate-200'}`}>
+                <input type="radio" name="khqrDelScope" className="mt-0.5 accent-rose-600" checked={scope === 'all'} onChange={() => setScope('all')} />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800"><AlertTriangle className="w-3.5 h-3.5 text-rose-600" /> Everything · totals removed</span>
+                  <span className="block text-[11px] text-slate-500 mt-0.5">The month counts 0 on the KHQR page, in KPI Performance and on the Dashboard. Only for test data or a month entered by mistake.</span>
+                </span>
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-500">This cannot be undone.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAsk(null)} autoFocus
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">Cancel</button>
+              <button type="button" onClick={remove}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer ${scope === 'all' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+                <Trash2 className="w-3.5 h-3.5" /> {scope === 'all' ? 'Delete everything' : 'Delete details'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );
