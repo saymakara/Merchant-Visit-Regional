@@ -181,6 +181,14 @@
       if (appWin) try { appWin.postMessage({ mva: 1, type: 'frame_settled' }, appOrigin); } catch (e) { /* form closed */ }
     });
   }
+  // (v27) after the keyboard closes inside the form (export PIN, sheets), iPhone Telegram can leave this page scrolled
+  // or the frame measured at the keyboard-open height, so the form showed a short page with a blank area under it.
+  var setT = [];
+  function settle() {
+    zeroScroll();
+    setT.forEach(clearTimeout);
+    setT = [80, 420].map(function (ms) { return setTimeout(renewFrame, ms); });
+  }
   function turned() {
     zeroScroll();
     turnT.forEach(clearTimeout);
@@ -192,7 +200,7 @@
     zeroScroll();
     if (window.innerWidth !== lastW) { lastW = window.innerWidth; lastH = window.innerHeight; turned(); }
     else if (Math.abs(window.innerHeight - lastH) > 2 && Math.abs(window.innerHeight - lastH) < 140) { lastH = window.innerHeight; clearTimeout(vvT); vvT = setTimeout(renewFrame, 120); }
-    else { lastH = window.innerHeight; }
+    else { if (window.innerHeight - lastH >= 140) settle(); lastH = window.innerHeight; }   // (v27) grew back: keyboard closed
   });
   if (window.visualViewport) {
     var vvw = Math.round(visualViewport.width), vvh = Math.round(visualViewport.height);
@@ -200,7 +208,7 @@
       var w = Math.round(visualViewport.width), h = Math.round(visualViewport.height);
       if (w !== vvw) { vvw = w; vvh = h; turned(); }
       else if (Math.abs(h - vvh) > 2 && Math.abs(h - vvh) < 140) { vvh = h; clearTimeout(vvT); vvT = setTimeout(renewFrame, 120); }
-      else { vvh = h; }
+      else { if (h - vvh >= 140 && !authOn) settle(); vvh = h; }   // (v27) keyboard closed
     });
     visualViewport.addEventListener('scroll', function () {
       if (visualViewport.scale === 1 && Math.abs(visualViewport.height - window.innerHeight) < 120) zeroScroll();
@@ -333,7 +341,7 @@
       if (m.morph) { morphApp = true; clearTimeout(fallTimer); fallTimer = setTimeout(fadeOut, 2500); }   // (v22/3.96.2) never stuck: 2.5 s at most
       appWin = ev.source; appOrigin = ev.origin;                           // (v8) for Telegram full-screen updates
       lastTop = topInset();
-      return reply({ location: canTg, launcher: 26, morph: !handed, top: lastTop });
+      return reply({ location: canTg, launcher: 27, morph: !handed, top: lastTop });
     }
     if (m.type === 'ready') {                                             // the form is on screen: hand over
       var box = m.logo && typeof m.logo.x === 'number' ? m.logo : null;
@@ -364,6 +372,7 @@
     if (m.type === 'session_clear') { sessClear(); return reply({ ok: true }); }
     if (m.type === 'keep_set') { return reply({ ok: keepSet(m.k, m.v) }); }                     // (v24)
     if (m.type === 'keep_get') { keepGet(m.k, function (v) { reply({ v: v || '' }); }); return; }
+    if (m.type === 'settle') { settle(); return; }                        // (v27) the form's keyboard closed: page back to the top, frame re-measured
     if (m.type === 'auth') { authOn = !!m.on; holdAuth(); return; }   // (v25) sign-in page on screen: keep it still above the keyboard
     if (m.type === 'theme') { setBars(m.bar, m.bg); return; }          // the form's Light / Dark mode: Telegram's top bar follows
     if (m.type === 'location_settings') {                                   // "Open settings" in the form
