@@ -178,6 +178,7 @@
       zeroScroll();
       f.style.width = ''; f.style.height = '100%'; f.style.height = '100dvh';
       void f.offsetHeight;
+      fitFrame();
       if (appWin) try { appWin.postMessage({ mva: 1, type: 'frame_settled' }, appOrigin); } catch (e) { /* form closed */ }
     });
   }
@@ -187,8 +188,17 @@
   function settle() {
     zeroScroll();
     setT.forEach(clearTimeout);
-    setT = [80, 420].map(function (ms) { return setTimeout(renewFrame, ms); });
+    setT = [80, 420, 1000].map(function (ms) { return setTimeout(renewFrame, ms); });
   }
+  // (v28) iPhone Telegram can keep "100dvh" at the keyboard-open height after the keyboard closes, so the frame stayed
+  // short and this page's grey showed under the form. Measure the real window and give the frame that exact height.
+  function fitFrame() {
+    var f = document.getElementById('app'); if (!f) return;
+    var h = window.innerHeight, r = f.getBoundingClientRect();
+    if (h > 0 && Math.abs(r.height - h) > 2) f.style.height = h + 'px';
+  }
+  var fitT = 0;
+  function fitSoon() { clearTimeout(fitT); fitT = setTimeout(fitFrame, 60); }
   function turned() {
     zeroScroll();
     turnT.forEach(clearTimeout);
@@ -197,7 +207,7 @@
   window.addEventListener('orientationchange', turned);
   var lastW = window.innerWidth, lastH = window.innerHeight;
   window.addEventListener('resize', function () {
-    zeroScroll();
+    zeroScroll(); fitSoon();
     if (window.innerWidth !== lastW) { lastW = window.innerWidth; lastH = window.innerHeight; turned(); }
     else if (Math.abs(window.innerHeight - lastH) > 2 && Math.abs(window.innerHeight - lastH) < 140) { lastH = window.innerHeight; clearTimeout(vvT); vvT = setTimeout(renewFrame, 120); }
     else { if (window.innerHeight - lastH >= 140) settle(); lastH = window.innerHeight; }   // (v27) grew back: keyboard closed
@@ -206,6 +216,7 @@
     var vvw = Math.round(visualViewport.width), vvh = Math.round(visualViewport.height);
     visualViewport.addEventListener('resize', function () {
       var w = Math.round(visualViewport.width), h = Math.round(visualViewport.height);
+      fitSoon();
       if (w !== vvw) { vvw = w; vvh = h; turned(); }
       else if (Math.abs(h - vvh) > 2 && Math.abs(h - vvh) < 140) { vvh = h; clearTimeout(vvT); vvT = setTimeout(renewFrame, 120); }
       else { if (h - vvh >= 140 && !authOn) settle(); vvh = h; }   // (v27) keyboard closed
@@ -229,7 +240,7 @@
     frame.style.transform = y ? 'translate3d(0,' + y + 'px,0)' : '';
   }
   if (window.visualViewport) { visualViewport.addEventListener('scroll', function () { if (authOn) holdAuth(); }); visualViewport.addEventListener('resize', function () { if (authOn) holdAuth(); }); }
-  try { if (tg && tg.onEvent) tg.onEvent('viewportChanged', function (e) { if (e && e.isStateStable) turned(); }); } catch (e) { /* older Telegram */ }
+  try { if (tg && tg.onEvent) tg.onEvent('viewportChanged', function (e) { fitSoon(); if (e && e.isStateStable) turned(); }); } catch (e) { /* older Telegram */ }
   var t0 = null;
   document.addEventListener('touchstart', function (e) { var t = e.touches[0]; t0 = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
   document.addEventListener('touchend', function (e) {
@@ -341,7 +352,7 @@
       if (m.morph) { morphApp = true; clearTimeout(fallTimer); fallTimer = setTimeout(fadeOut, 2500); }   // (v22/3.96.2) never stuck: 2.5 s at most
       appWin = ev.source; appOrigin = ev.origin;                           // (v8) for Telegram full-screen updates
       lastTop = topInset();
-      return reply({ location: canTg, launcher: 27, morph: !handed, top: lastTop });
+      return reply({ location: canTg, launcher: 28, morph: !handed, top: lastTop });
     }
     if (m.type === 'ready') {                                             // the form is on screen: hand over
       var box = m.logo && typeof m.logo.x === 'number' ? m.logo : null;
