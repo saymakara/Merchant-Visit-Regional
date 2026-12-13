@@ -268,7 +268,8 @@
   }
 
   // ---- (v24) KHQR failed attempts / wrong scans still waiting to be sent: a copy, given back on the next open
-  var KEEP_RE = /^qrlog_[A-Za-z0-9_-]{1,40}$/, KEEP_MAX = 200000, CLOUD_PART = 4000, CLOUD_PARTS = 12;
+  var KEEP_RE = /^(qrlog|mc)_[A-Za-z0-9_-]{1,40}$/,   // (v26) mc_: Market Coverage on/off + last tag of the day
+      KEEP_MAX = 200000, CLOUD_PART = 4000, CLOUD_PARTS = 12;
   function keepGetLocal(k) {
     try { var o = JSON.parse(localStorage.getItem('mvr_keep_' + k) || 'null'); return o && typeof o.v === 'string' && String(o.uid || '') === tgUid() ? o.v : ''; }
     catch (e) { return ''; }
@@ -332,7 +333,7 @@
       if (m.morph) { morphApp = true; clearTimeout(fallTimer); fallTimer = setTimeout(fadeOut, 2500); }   // (v22/3.96.2) never stuck: 2.5 s at most
       appWin = ev.source; appOrigin = ev.origin;                           // (v8) for Telegram full-screen updates
       lastTop = topInset();
-      return reply({ location: canTg, launcher: 25, morph: !handed, top: lastTop });
+      return reply({ location: canTg, launcher: 26, morph: !handed, top: lastTop });
     }
     if (m.type === 'ready') {                                             // the form is on screen: hand over
       var box = m.logo && typeof m.logo.x === 'number' ? m.logo : null;
