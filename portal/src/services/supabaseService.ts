@@ -2804,6 +2804,8 @@ export interface QrEntry {
   longitude: number | null;
   gpsAccuracy: number | null;
   remark: string;
+  /** (14 Dec 2026, MV 4.16.15) Market Coverage tag of the entry ('' = none, or before the KHQR tag SQL was run) */
+  tag: string;
   photoCount: number;
   telegramLink: string;
   appVersion: string;
@@ -2833,6 +2835,10 @@ const QR_COLUMNS =
   'id,record_id,activity,staff_id,staff_name,branch_text,branch_id,merchant_name,merchant_name_kh,mid,qr_expected,qr_count,' +
   'failed_attempts,status,attempts,location,khan,latitude,longitude,gps_accuracy,remark,photo_count,telegram_link,app_version,' +
   'captured_at,submitted_at';
+/** (14 Dec 2026) the "tag" column comes with sql/regional_khqr_tag.sql: read when there, skipped (once) when not yet */
+let qrHasTag = true;
+const qrColumns = () => (qrHasTag ? QR_COLUMNS + ',tag' : QR_COLUMNS);
+const isMissingTagCol = (err: any) => qrHasTag && /\btag\b/i.test(String(err?.message || '')) && (err?.code === '42703' || /does not exist|could not find/i.test(String(err?.message || '')));
 
 const num = (v: any): number | null => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 export function mapQrEntry(r: any): QrEntry {
@@ -2864,6 +2870,7 @@ export function mapQrEntry(r: any): QrEntry {
     longitude: num(r.longitude),
     gpsAccuracy: num(r.gps_accuracy),
     remark: r.remark || '',
+    tag: r.tag || '',
     photoCount: Number(r.photo_count) || 0,
     telegramLink: r.telegram_link || '',
     appVersion: r.app_version || '',
@@ -3040,7 +3047,7 @@ function applyQrFilters(q: any, p: QrQuery) {
   if (term) {
     if (/^\d{15}$/.test(term)) query = query.eq('mid', term);                       // a full MID: the index is used
     else if (/^\d{4,14}$/.test(term)) query = query.like('mid', `%${term}%`);
-    else query = query.or(`merchant_name.ilike.%${term}%,merchant_name_kh.ilike.%${term}%,record_id.ilike.%${term}%,staff_name.ilike.%${term}%,staff_id.ilike.%${term}%`);
+    else query = query.or(`merchant_name.ilike.%${term}%,merchant_name_kh.ilike.%${term}%,record_id.ilike.%${term}%,staff_name.ilike.%${term}%,staff_id.ilike.%${term}%${qrHasTag ? `,tag.ilike.%${term}%` : ''}`);
   }
   return query;
 }
@@ -3054,11 +3061,12 @@ export async function fetchQrEntriesPage(p: QrQuery & { page?: number; pageSize?
   const offset = (page - 1) * pageSize;
   const known = typeof opts.knownTotal === 'number' && opts.knownTotal >= 0 ? opts.knownTotal : null;
   try {
-    const q = applyQrFilters(supabase.from('qr_installations').select(QR_COLUMNS, known === null ? { count: 'exact' } : undefined), p)
+    const run = () => applyQrFilters(supabase.from('qr_installations').select(qrColumns(), known === null ? { count: 'exact' } : undefined), p)
       .order('submitted_at', { ascending: false })
       .order('id', { ascending: false })
       .range(offset, offset + pageSize - 1);
-    const { data, count, error } = await q;
+    let { data, count, error } = await run();
+    if (error && isMissingTagCol(error)) { qrHasTag = false; ({ data, count, error } = await run()); }   // SQL not run yet
     if (error) throw error;
     return { rows: (data || []).map(mapQrEntry), total: known ?? (count || 0), page, pageSize };
   } catch (err) {
