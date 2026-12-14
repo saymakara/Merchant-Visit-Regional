@@ -141,9 +141,9 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
       const rows = await collectAll((pg1) => fetchQrEntriesPage({ ...filters, page: pg1, pageSize: 1000 }));
       if (!rows.length) return 0;
       downloadCsv(`KHQR_Entries_${tag}`, ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'Merchant Name (Khmer)', 'MID', 'QR Expected', 'QR Scanned',
-        'Failed Attempts', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan', 'Latitude', 'Longitude', 'Photos', 'Remark', 'Telegram'],
+        'Failed Attempts', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan', 'Latitude', 'Longitude', 'Photos', 'Remark', 'Telegram', 'Market Coverage Tag'],
         rows.map((e) => [e.recordId, csvTime(e.submittedAt), QR_ACTIVITY_LABEL[e.activity] || e.activity, e.merchantName, e.merchantNameKh, e.mid, e.qrExpected,
-          e.qrCount, e.failedAttempts, e.staffId, e.staffName, e.branchText, e.branchId, e.location, e.khan, e.latitude, e.longitude, e.photoCount, e.remark, e.telegramLink ? 'Sent' : 'Waiting for confirmation']));
+          e.qrCount, e.failedAttempts, e.staffId, e.staffName, e.branchText, e.branchId, e.location, e.khan, e.latitude, e.longitude, e.photoCount, e.remark, e.telegramLink ? 'Sent' : 'Waiting for confirmation', e.tag]));
       return rows.length;
     }
     if (view === 'failed' || view === 'wrong') {
@@ -1023,8 +1023,9 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
           <CopyableRecordId id={e.recordId} />
         </span>
         <span className="truncate">{QR_ACTIVITY_LABEL[e.activity]}</span>
-        <span className="block truncate text-slate-900" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
-          {e.merchantName || e.merchantNameKh || '—'}
+        <span className="leading-tight min-w-0" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
+          <span className="block truncate text-slate-900">{e.merchantName || e.merchantNameKh || '—'}</span>
+          {e.tag && <span className="block text-[11px] text-emerald-700 truncate" title={`Market Coverage · ${e.tag}`}>Market Coverage · {e.tag}</span>}
         </span>
         <span className="min-w-0 font-mono tabular-nums flex items-center">
           <CopyableRecordId id={e.mid} title={e.mid ? `Click to copy MID ${e.mid}` : undefined} className="text-[12.5px] text-slate-800 tabular-nums" />
@@ -1061,6 +1062,7 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
                 <Detail k="Merchant" v={<>{e.merchantName}{e.merchantNameKh && <span className="block text-slate-500">{e.merchantNameKh}</span>}</>} />
                 <Detail k="MID" v={<CopyableRecordId id={e.mid} variant="badge" title={e.mid ? `Click to copy MID ${e.mid}` : undefined} />} />
                 <Detail k="QR materials" v={`${e.qrCount} scanned, all with the same MID`} />
+                {e.tag && <Detail k="Market Coverage" v={e.tag} />}
                 <Detail k="Remark" v={e.remark || '—'} />
               </div>
               <div className="space-y-1.5">
