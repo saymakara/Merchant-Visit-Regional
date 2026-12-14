@@ -1,0 +1,83 @@
+name: Publish the Regional portal to GitHub Pages
+
+# (14 Dec 2026) The bank network blocks the Cloudflare pages.dev address for some staff, so the Regional
+# Management Portal is also published here, on GitHub Pages:
+#   https://saymakara.github.io/Merchant-Visit-Regional/
+# Only the portal (portal/) is published here. The staff Merchant Visit app stays on Cloudflare only, and
+# deploy.yml (the Cloudflare publish) is not changed by this file.
+#
+# One-time setting before the first run: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# Every push to main that changes portal/ or this file publishes the portal; "Run workflow" publishes at once.
+#
+# GitHub Pages serves plain files only. The Cloudflare _worker.js (address redirects and extra security headers)
+# does not run here; the portal itself needs no server: sign-in and records go straight to Supabase.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'portal/**'
+      - '.github/workflows/portal-github-pages.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'github-pages'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get this repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Install, check and build the portal (Regional)
+        working-directory: portal
+        env:
+          VITE_EDITION: REGIONAL
+          VITE_SUPABASE_URL: ${{ vars.REGIONAL_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.REGIONAL_SUPABASE_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.REGIONAL_SUPABASE_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "Set the repository variables REGIONAL_SUPABASE_URL and REGIONAL_SUPABASE_KEY (Settings > Secrets and variables > Actions > Variables)."; exit 1
+          fi
+          npm ci --legacy-peer-deps
+          npm run typecheck
+          node tests/static_guards.cjs
+          npm run build
+          # Any unknown address under the site opens the portal instead of GitHub's 404 page.
+          cp dist/index.html dist/404.html
+          # Cloudflare-only files: GitHub Pages would publish them as plain downloads.
+          rm -f dist/_worker.js dist/_routes.json dist/_headers
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: portal/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
