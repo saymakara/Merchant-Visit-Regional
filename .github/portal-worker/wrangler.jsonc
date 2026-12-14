@@ -1,0 +1,14 @@
+// (14 Dec 2026) The Regional Management Portal as a Cloudflare Worker (static files only, no script):
+//   https://regional-portal.saymakara345.workers.dev/
+// Published by .github/workflows/portal-worker.yml. It sits beside the Pages site (merchant-visit-regional-portal.pages.dev),
+// which deploy.yml keeps publishing unchanged. Security headers come from _headers (copied from .github/pages/_headers_portal).
+{
+  "name": "regional-portal",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../portal/dist",
+    "not_found_handling": "single-page-application"
+  }
+}
