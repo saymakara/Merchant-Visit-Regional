@@ -161,14 +161,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           // (12 Dec 2026) Regional portal has no approval step: no "waiting" counts, and "Records" instead of "Review"
           label: IS_REGIONAL ? 'Merchant App Records' : 'Merchant App Review',
           icon: Smartphone,
-          count: !IS_REGIONAL && webhookCount > 0 ? webhookCount : undefined,
-          highlight: !IS_REGIONAL && webhookCount > 0,
+          count: IS_REGIONAL ? (reviewCounts?.cc || undefined) : (webhookCount > 0 ? webhookCount : undefined),
+          highlight: IS_REGIONAL ? Boolean(reviewCounts?.cc && reviewCounts.cc > 0) : webhookCount > 0,
           children: [
             { id: 'mobile_sync', label: 'POS Terminal', icon: Cpu, iconColor: 'text-[#5cc8ff]', count: IS_REGIONAL ? undefined : reviewCounts?.pos },
             { id: 'mobile_sync_sb', label: 'Sound Box', icon: Volume2, iconColor: 'text-[#a2a5e0]', count: IS_REGIONAL ? undefined : reviewCounts?.sb },
             { id: 'mobile_sync_khqr', label: 'KHQR', icon: QrCode, iconColor: 'text-[#74b9ff]' },
             { id: 'mobile_sync_visit', label: 'Merchant Visit', icon: ClipboardList, iconColor: 'text-[#52b788]' },
-            { id: 'mobile_sync_cc', label: 'Credit Card', icon: CreditCard, iconColor: 'text-amber-400', count: IS_REGIONAL ? undefined : reviewCounts?.cc || undefined },
+            { id: 'mobile_sync_cc', label: 'Credit Card', icon: CreditCard, iconColor: 'text-amber-400', count: reviewCounts?.cc || undefined },
           ],
         },
       ],
@@ -714,7 +714,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       { id: 'mobile_sync_sb', label: 'Sound Box Records', hint: 'Merchant App Sound Box submissions', keywords: 'sound box sb records maintenance', icon: Volume2 },
       { id: 'mobile_sync_khqr', label: 'KHQR Records', hint: 'KHQR scans & materials', keywords: 'khqr qr records scan material', icon: QrCode },
       { id: 'mobile_sync_visit', label: 'Merchant Visit Records', hint: 'Field visits & booth events', keywords: 'merchant visit mv booth standby vip', icon: ClipboardList },
-      { id: 'mobile_sync_cc', label: 'Credit Card Records', hint: 'Credit card submissions', keywords: 'credit card cc primary supplementary', icon: CreditCard },
+      { id: 'mobile_sync_cc', label: 'Credit Card Review', hint: 'Review, confirm, or follow up credit cards', keywords: 'credit card cc review confirm reject documents primary supplementary', icon: CreditCard },
       { id: 'users', label: 'Staff Directory', hint: 'Staff accounts & KPI grades', keywords: 'staff directory merchant visit grade telegram role', icon: UserCog },
       { id: 'audit_log', label: 'Audit Trail', hint: 'Portal activity history', keywords: 'audit trail log history activity', icon: History },
     ];
