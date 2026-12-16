@@ -515,7 +515,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={view === 'failed' || view === 'wrong' ? 'Search MID, staff, branch…' : view === 'shared' ? 'Search MID, merchant…' : 'Search MID, staff, ID…'}
+              placeholder={view === 'failed' || view === 'wrong' ? 'Search MID, staff, branch…' : view === 'shared' ? 'Search MID, merchant…' : 'Search MID, tag, staff, ID…'}
               aria-label={view === 'failed' ? 'Search failed attempts' : view === 'wrong' ? 'Search wrong scans' : view === 'shared' ? 'Search same MID by 2+ staff' : 'Search KHQR entries'}
               className={`${REVIEW_INPUT_CLS} ${query ? '!pr-7' : ''}`}
             />

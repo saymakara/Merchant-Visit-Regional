@@ -2972,8 +2972,9 @@ function applyMvFilters(q: any, p: MvVisitQuery) {
   else if (p.region === 'REGIONAL') query = query.not('branch_id', 'in', `(${PHNOM_PENH_BRANCH_CODE_LIST.join(',')})`);
   const term = cleanSearchTerm(p.search);
   if (term) {
-    if (/^\d{4,15}$/.test(term)) query = query.like('mid', `%${term}%`);
-    else query = query.or(`merchant_name.ilike.%${term}%,record_id.ilike.%${term}%,staff_name.ilike.%${term}%,staff_id.ilike.%${term}%`);
+    if (/^\d{15}$/.test(term)) query = query.eq('mid', term);
+    else if (/^\d{4,14}$/.test(term)) query = query.or(`mid.like.%${term}%,answers->>Tag.ilike.%${term}%,answers->>Booth Tag.ilike.%${term}%`);
+    else query = query.or(`merchant_name.ilike.%${term}%,record_id.ilike.%${term}%,staff_name.ilike.%${term}%,staff_id.ilike.%${term}%,answers->>Tag.ilike.%${term}%,answers->>Booth Tag.ilike.%${term}%`);
   }
   return query;
 }
@@ -3046,7 +3047,7 @@ function applyQrFilters(q: any, p: QrQuery) {
   const term = cleanSearchTerm(p.search);
   if (term) {
     if (/^\d{15}$/.test(term)) query = query.eq('mid', term);                       // a full MID: the index is used
-    else if (/^\d{4,14}$/.test(term)) query = query.like('mid', `%${term}%`);
+    else if (/^\d{4,14}$/.test(term)) query = query.or(`mid.like.%${term}%${qrHasTag ? `,tag.ilike.%${term}%` : ''}`);
     else query = query.or(`merchant_name.ilike.%${term}%,merchant_name_kh.ilike.%${term}%,record_id.ilike.%${term}%,staff_name.ilike.%${term}%,staff_id.ilike.%${term}%${qrHasTag ? `,tag.ilike.%${term}%` : ''}`);
   }
   return query;

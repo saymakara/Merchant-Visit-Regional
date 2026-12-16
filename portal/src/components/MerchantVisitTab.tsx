@@ -310,7 +310,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search merchant, MID, ID or staff…"
+              placeholder="Search merchant, MID, tag, ID or staff…"
               aria-label="Search"
               className={`${REVIEW_INPUT_CLS} ${query ? '!pr-7' : ''}`}
             />
