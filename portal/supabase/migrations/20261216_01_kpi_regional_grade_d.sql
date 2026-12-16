@@ -55,7 +55,7 @@ declare
   v_grades jsonb := '[]'::jsonb;
   v_staff jsonb;
   v_default text := upper(btrim(coalesce(p->>'default', 'A')));
-  v_id text; v_g jsonb; v_name text; v_num numeric; k text;
+  v_id text; v_g jsonb; v_name text; v_num numeric; v_col text;
   v_old jsonb;
   v_t jsonb;
 begin
@@ -80,19 +80,19 @@ begin
     v_name := left(regexp_replace(btrim(coalesce(v_g->>'name', '')), '\s+', ' ', 'g'), 40);
     if v_name = '' then v_name := 'Grade ' || v_id; end if;
     v_t := jsonb_build_object('id', v_id, 'name', v_name);
-    foreach k in array array['staff_daily_target', 'staff_weekly_target', 'staff_monthly_target', 'staff_quarterly_target'] loop
+    foreach v_col in array array['staff_daily_target', 'staff_weekly_target', 'staff_monthly_target', 'staff_quarterly_target'] loop
       begin
-        v_num := nullif(btrim(coalesce(v_g->>k, '')), '')::numeric;
+        v_num := nullif(btrim(coalesce(v_g->>v_col, '')), '')::numeric;
       exception when others then
-        raise exception 'INPUT: % of % is not a number.', k, v_name using errcode = '22023';
+        raise exception 'INPUT: % of % is not a number.', v_col, v_name using errcode = '22023';
       end;
       if v_num is null then
-        raise exception 'INPUT: % of % is required.', k, v_name using errcode = '22023';
+        raise exception 'INPUT: % of % is required.', v_col, v_name using errcode = '22023';
       end if;
       if v_num < 0 or v_num > 100000 then
-        raise exception 'INPUT: % of % must be between 0 and 100000.', k, v_name using errcode = '22023';
+        raise exception 'INPUT: % of % must be between 0 and 100000.', v_col, v_name using errcode = '22023';
       end if;
-      v_t := v_t || jsonb_build_object(k, v_num);
+      v_t := v_t || jsonb_build_object(v_col, v_num);
     end loop;
     v_grades := v_grades || jsonb_build_array(v_t);
   end loop;
@@ -125,12 +125,12 @@ begin
           'KPI_REGIONAL_GRADES_SAVE', 'KPI_SETTINGS', '100');
 
   if to_regclass('app.kpi_summary_cache') is not null then
-    update app.kpi_summary_cache
+    update app.kpi_summary_cache c
        set built_at = now() - interval '15 minutes', ver = 0
-     where built_at > now() - interval '15 minutes'
-       and k not like 'QR_%' and k not like 'QRMH|%' and k not like 'MVS|%'
-       and k not like 'MVC|%' and k not like 'MIS|%' and k not like 'QDC|%'
-       and k not like 'MV_KPI_PAST|%';
+     where c.built_at > now() - interval '15 minutes'
+       and c.k not like 'QR_%' and c.k not like 'QRMH|%' and c.k not like 'MVS|%'
+       and c.k not like 'MVC|%' and c.k not like 'MIS|%' and c.k not like 'QDC|%'
+       and c.k not like 'MV_KPI_PAST|%';
   end if;
   return to_jsonb(r);
 end $$;
@@ -205,12 +205,12 @@ begin
           'KPI_STAFF_GRADE_SET', 'KPI_SETTINGS', '100');
 
   if to_regclass('app.kpi_summary_cache') is not null then
-    update app.kpi_summary_cache
+    update app.kpi_summary_cache c
        set built_at = now() - interval '15 minutes', ver = 0
-     where built_at > now() - interval '15 minutes'
-       and k not like 'QR_%' and k not like 'QRMH|%' and k not like 'MVS|%'
-       and k not like 'MVC|%' and k not like 'MIS|%' and k not like 'QDC|%'
-       and k not like 'MV_KPI_PAST|%';
+     where c.built_at > now() - interval '15 minutes'
+       and c.k not like 'QR_%' and c.k not like 'QRMH|%' and c.k not like 'MVS|%'
+       and c.k not like 'MVC|%' and c.k not like 'MIS|%' and c.k not like 'QDC|%'
+       and c.k not like 'MV_KPI_PAST|%';
   end if;
   return to_jsonb(r);
 end $$;
@@ -222,12 +222,12 @@ grant execute on function public.kpi_set_staff_grades(jsonb) to authenticated, s
 do $$
 begin
   if to_regclass('app.kpi_summary_cache') is not null then
-    update app.kpi_summary_cache
+    update app.kpi_summary_cache c
        set built_at = now() - interval '15 minutes', ver = 0
-     where built_at > now() - interval '15 minutes'
-       and k not like 'QR_%' and k not like 'QRMH|%' and k not like 'MVS|%'
-       and k not like 'MVC|%' and k not like 'MIS|%' and k not like 'QDC|%'
-       and k not like 'MV_KPI_PAST|%';
+     where c.built_at > now() - interval '15 minutes'
+       and c.k not like 'QR_%' and c.k not like 'QRMH|%' and c.k not like 'MVS|%'
+       and c.k not like 'MVC|%' and c.k not like 'MIS|%' and c.k not like 'QDC|%'
+       and c.k not like 'MV_KPI_PAST|%';
   end if;
 end $$;
 
