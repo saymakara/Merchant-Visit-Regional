@@ -37,7 +37,7 @@ import { onPortalSync } from '../utils/portalSync';
  * The questions of the visit form are set in the phone app's Fields tab, so each visit's answers are shown as they came.
  */
 
-const GRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(150px,1fr)_minmax(200px,1.4fr)_minmax(160px,1fr)_minmax(140px,1fr)_20px]';
+const GRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(140px,1fr)_minmax(108px,0.8fr)_minmax(180px,1.3fr)_minmax(150px,1fr)_minmax(130px,0.9fr)_20px]';
 const isMissingTable = (msg: string) => /mv_visits|mv_visit_summary|PGRST20[25]|does not exist|schema cache/i.test(msg);
 const fmt = (iso: string | null) => (iso ? stampPP(new Date(iso)) : '—');
 // answers already shown in their own line of the details
@@ -361,7 +361,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
 
       {/* Visits */}
       <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="Merchant visits">
-        <div className="min-w-[1000px]">
+        <div className="min-w-[1120px]">
           <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
             <NoCell
               header
@@ -374,6 +374,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
             </NoCell>
             <span>Date Sent</span>
             <span>Activity</span>
+            <span>Tag</span>
             <span>Merchant / MID</span>
             <span>Staff / Branch</span>
             <span>Location</span>
@@ -448,6 +449,10 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
 }) {
   const mapUrl = v.latitude !== null && v.longitude !== null ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '';
   const place = [v.location, v.khan].filter(Boolean).join(' · ');
+  const visitTag = String(v.answers['Tag'] || '').trim();
+  const boothTag = String(v.answers['Booth Tag'] || '').trim();
+  const displayTag = visitTag || boothTag;
+  const isBoothTag = !visitTag && !!boothTag;
   const others = Object.entries(v.answers).filter(([k]) => !SHOWN.has(k.toLowerCase()));
   return (
     <div className={checked ? 'bg-[#2d6a4f]/10' : 'hover:bg-slate-50'}>
@@ -465,6 +470,17 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
           <CopyableRecordId id={v.recordId} />
         </span>
         <span className="truncate" title={v.activity}>{v.activity || '—'}</span>
+        <span className="min-w-0 flex items-center" title={displayTag ? `${isBoothTag ? 'Booth Tag' : 'Tag'}: ${displayTag}` : undefined}>
+          {displayTag ? (
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono border max-w-full truncate ${
+              isBoothTag ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            }`}>
+              {displayTag}
+            </span>
+          ) : (
+            <span className="text-slate-300">—</span>
+          )}
+        </span>
         <span className="leading-tight min-w-0">
           <span className="block truncate text-slate-900" title={v.merchantName}>{v.merchantName || '—'}</span>
           <span className="block text-[11px] text-slate-500 font-mono tabular-nums">{v.mid}</span>

@@ -51,7 +51,7 @@ import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
 
 const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
 const GRID =
-  'grid items-center gap-x-3 grid-cols-[68px_150px_124px_minmax(170px,240px)_156px_52px_minmax(150px,1fr)_minmax(140px,1fr)_20px]';
+  'grid items-center gap-x-3 grid-cols-[68px_145px_118px_minmax(104px,132px)_minmax(160px,220px)_152px_48px_minmax(145px,1fr)_minmax(128px,0.9fr)_20px]';
 const LGRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(130px,1fr)_minmax(100px,0.8fr)_108px_128px_minmax(140px,1fr)_32px_164px]';
 const SMGRID = 'grid items-center gap-x-2.5 grid-cols-[60px_88px_134px_minmax(140px,0.85fr)_48px_minmax(170px,1.1fr)_56px_minmax(280px,2.2fr)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
@@ -613,7 +613,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
         }} />
       {/* Entries */}
       <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="KHQR entries">
-        <div className="min-w-[1160px]">
+        <div className="min-w-[1220px]">
           <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
             {(() => {
               const headerItems = isSuper && (rows || []).length > 0 ? (rows || []).map((x) => ({ id: x.id, rec: x.recordId })) : [];
@@ -631,6 +631,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
             })()}
             <span>Date Sent</span>
             <span>Activity</span>
+            <span>Tag</span>
             <span>Merchant Name</span>
             <span>MID</span>
             <span className="text-center">QR</span>
@@ -1023,9 +1024,17 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
           <CopyableRecordId id={e.recordId} />
         </span>
         <span className="truncate">{QR_ACTIVITY_LABEL[e.activity]}</span>
-        <span className="leading-tight min-w-0" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
-          <span className="block truncate text-slate-900">{e.merchantName || e.merchantNameKh || '—'}</span>
-          {e.tag && <span className="block text-[11px] text-emerald-700 truncate" title={`Market Coverage · ${e.tag}`}>Market Coverage · {e.tag}</span>}
+        <span className="min-w-0 flex items-center" title={e.tag ? `Market Coverage · ${e.tag}` : undefined}>
+          {e.tag ? (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-full truncate">
+              {e.tag}
+            </span>
+          ) : (
+            <span className="text-slate-300">—</span>
+          )}
+        </span>
+        <span className="block truncate text-slate-900" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
+          {e.merchantName || e.merchantNameKh || '—'}
         </span>
         <span className="min-w-0 font-mono tabular-nums flex items-center">
           <CopyableRecordId id={e.mid} title={e.mid ? `Click to copy MID ${e.mid}` : undefined} className="text-[12.5px] text-slate-800 tabular-nums" />
