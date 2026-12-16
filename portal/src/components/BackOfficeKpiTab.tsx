@@ -28,7 +28,7 @@ import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../ut
 import { MeasuredChart } from './MeasuredChart';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
-import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
+import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, kpiGradeForStaff, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
 
 const normId = (v: string) => String(v || '').trim().toLowerCase();
 const pct = (v: number, t: number) => (t > 0 ? Math.round((v / t) * 100) : 0);
@@ -291,8 +291,12 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     };
   }, [kpi, myKey, ruleMap, pendingAdj, today]);
   const todayPts = dayPts.get(today) || { pts: 0, tasks: 0 };
-  const dailyTarget = Number(kpi?.targets?.staffDailyTarget) || 0;
-  const monthlyTarget = Number(kpi?.targets?.staffMonthlyTarget) || 0;
+  const myGrade = useMemo(
+    () => (myRegion === 'REG' ? kpiGradeForStaff(kpi?.targets?.regionalGrades, me?.staffId) : null),
+    [myRegion, kpi?.targets?.regionalGrades, me?.staffId]
+  );
+  const dailyTarget = Number(myGrade ? myGrade.staffDailyTarget : kpi?.targets?.staffDailyTarget) || 0;
+  const monthlyTarget = Number(myGrade ? myGrade.staffMonthlyTarget : kpi?.targets?.staffMonthlyTarget) || 0;
   const availableMonthlyYears = useMemo(() => {
     const yrs = new Set<string>([today.slice(0, 4)]);
     (kpi?.monthlyStaff || []).forEach((r) => {

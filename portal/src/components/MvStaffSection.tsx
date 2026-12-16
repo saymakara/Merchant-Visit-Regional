@@ -12,7 +12,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
 import { deleteMvStaff, fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
 import {
-  KPI_GRADE_IDS, fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
+  fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
   type KpiGradeId, type KpiRegionalGrades,
 } from '../services/kpiService';
 import { onPortalSync } from '../utils/portalSync';
@@ -133,9 +133,13 @@ export const MvStaffSection: React.FC<{
       if (region === 'Regional' && s.region !== 'Regional') return false;
       if (!qq) return true;
       const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? ' team lead' : '');
-      return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${s.region} ${kpiRole} ${s.telegram ? '@' + s.telegram : ''}`.toLowerCase().includes(qq);
+      const ownG = gradeIdOf(s);
+      const gradeTxt = gradesOn && isRegionalMv(s)
+        ? (ownG === 'NONE' ? `default ${gradeName(grades?.defaultGrade || 'A')}` : `${ownG} ${gradeName(ownG)}`)
+        : '';
+      return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${s.region} ${kpiRole} ${gradeTxt} ${s.telegram ? '@' + s.telegram : ''}`.toLowerCase().includes(qq);
     });
-  }, [all, q, region, showRemoved, branchName, levelOf, teamLeadOf]);
+  }, [all, q, region, showRemoved, branchName, levelOf, teamLeadOf, gradesOn, gradeIdOf, gradeName, grades?.defaultGrade]);
 
   const { sorted, sort, toggle } = useSort<MvStaff>(matched, {
     id: (s) => s.staffId,
@@ -392,7 +396,7 @@ export const MvStaffSection: React.FC<{
       </div>
 
       <div className="overflow-x-auto">
-        <table className={`w-full text-left border-collapse ${gradesOn ? 'min-w-[1070px]' : 'min-w-[950px]'} text-[12.5px]`}>
+        <table className={`w-full text-left border-collapse ${gradesOn ? 'min-w-[1120px]' : 'min-w-[950px]'} text-[12.5px]`}>
           <thead>
             <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
               <th className="px-3 py-2.5 w-12 text-center">No.</th>
@@ -432,7 +436,7 @@ export const MvStaffSection: React.FC<{
                   </td>
                 )}
                 {gradesOn && (
-                  <td className="px-3 py-2" data-mv-grade-cell={s.staffId}>
+                  <td className="px-3 py-2 whitespace-nowrap" data-mv-grade-cell={s.staffId}>
                     {!isRegionalMv(s) ? (
                       <span className="text-slate-300" title="Phnom Penh staff use the Phnom Penh target">—</span>
                     ) : (() => {
@@ -442,7 +446,8 @@ export const MvStaffSection: React.FC<{
                         return (
                           <span className="inline-flex items-center gap-1.5">
                             <span className="inline-flex rounded-lg border border-slate-200 overflow-hidden" role="radiogroup" aria-label={`KPI grade of ${s.name || s.staffId}`}>
-                              {KPI_GRADE_IDS.map((id) => {
+                              {(grades?.grades || []).map((g) => {
+                                const id = g.id;
                                 const on = own === id;
                                 return (
                                   <button

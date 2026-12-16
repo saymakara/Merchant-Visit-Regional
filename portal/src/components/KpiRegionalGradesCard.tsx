@@ -7,7 +7,6 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { IS_REGIONAL } from '../lib/edition';
 import { Layers, Loader2, Save, Star, RotateCcw, Pencil, Users } from 'lucide-react';
 import {
-  KPI_GRADE_IDS,
   kpiOwnGradeId,
   type KpiGradeId,
   type KpiRegionalGrade,
@@ -48,7 +47,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
   // active Regional staff (Merchant Visit Staff tab) per grade, so the Super Admin sees who a grade applies to
   const mvStaff = useMvStaff();
   const counts = useMemo(() => {
-    const c: Record<KpiGradeId | 'NONE', number> = { A: 0, B: 0, C: 0, NONE: 0 };
+    const c: Record<KpiGradeId | 'NONE', number> = { A: 0, B: 0, C: 0, D: 0, NONE: 0 };
     (mvStaff?.staff || []).forEach((s) => {
       if (!s.active || !s.inSheet || (!IS_REGIONAL && s.region !== 'Regional')) return;
       c[kpiOwnGradeId(grades, s.staffId) || 'NONE'] += 1;
@@ -131,8 +130,8 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
         )}
       </div>
 
-      {/* the three grades */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+      {/* the grades (A–D) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
         {form.grades.map((g) => {
           const tone = GRADE_TONE[g.id];
           const isDefault = form.defaultGrade === g.id;
@@ -214,7 +213,8 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
         <span>Staff with no grade use</span>
         {canEdit ? (
           <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden" role="radiogroup" aria-label="Default grade">
-            {KPI_GRADE_IDS.map((id) => {
+            {form.grades.map((g) => {
+              const id = g.id;
               const on = form.defaultGrade === id;
               return (
                 <button
@@ -226,7 +226,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
                   onClick={() => setForm((prev) => ({ ...prev, defaultGrade: id }))}
                   className={`px-2.5 py-0.5 text-[11.5px] font-semibold cursor-pointer border-r last:border-r-0 border-slate-200 ${on ? GRADE_TONE[id].active : 'bg-white text-slate-600 hover:bg-slate-50'}`}
                 >
-                  {form.grades.find((g) => g.id === id)?.name || id}
+                  {g.name || id}
                 </button>
               );
             })}

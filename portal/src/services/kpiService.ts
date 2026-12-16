@@ -112,77 +112,32 @@ export const KPI_REGIONAL_TARGET_KEYS = [
 ] as const;
 export type KpiRegionalTargetKey = typeof KPI_REGIONAL_TARGET_KEYS[number];
 
-/** (3 Dec 2026) Regional KPI grades: three standards (A, B, C) with a name the Super Admin can change */
-export type KpiGradeId = 'A' | 'B' | 'C';
-export const KPI_GRADE_IDS: readonly KpiGradeId[] = ['A', 'B', 'C'];
-export interface KpiRegionalGrade {
-  id: KpiGradeId;
-  name: string;
-  staffDailyTarget: number;
-  staffWeeklyTarget: number;
-  staffMonthlyTarget: number;
-  staffQuarterlyTarget: number;
-}
-export interface KpiRegionalGrades {
-  grades: KpiRegionalGrade[];
-  /** staff id (trimmed, lower case) -> grade, set in Staff Directory; a staff member not listed uses `defaultGrade` */
-  staff: Record<string, KpiGradeId>;
-  defaultGrade: KpiGradeId;
-}
-export type KpiTargetKind = 'daily' | 'weekly' | 'monthly' | 'quarterly';
-
-/** The key of a staff member in `KpiRegionalGrades.staff`. */
-export const kpiStaffGradeKey = (staffId: string | null | undefined): string => String(staffId ?? '').trim().toLowerCase();
-
-/** The grade set for a staff member in Staff Directory (null = none: the default grade applies). */
-export function kpiOwnGradeId(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiGradeId | null {
-  return (g && g.staff[kpiStaffGradeKey(staffId)]) || null;
-}
-
-/** The grade of a Regional staff member (their own, else the default grade); null without grades (SQL of 3 Dec 2026 not run). */
-export function kpiGradeForStaff(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiRegionalGrade | null {
-  if (!g || !g.grades.length) return null;
-  const id = kpiOwnGradeId(g, staffId) || g.defaultGrade;
-  return g.grades.find((x) => x.id === id) || g.grades[0];
-}
-
-/** The default grade (staff with no grade of their own). */
-export function kpiDefaultGrade(g: KpiRegionalGrades | null | undefined): KpiRegionalGrade | null {
-  if (!g || !g.grades.length) return null;
-  return g.grades.find((x) => x.id === g.defaultGrade) || g.grades[0];
-}
-
-/** A grade's staff target for a period kind. */
-export function kpiGradeStaffTarget(grade: KpiRegionalGrade, kind: KpiTargetKind): number {
-  return kind === 'daily' ? grade.staffDailyTarget
-    : kind === 'weekly' ? grade.staffWeeklyTarget
-    : kind === 'quarterly' ? grade.staffQuarterlyTarget
-    : grade.staffMonthlyTarget;
-}
-
-const isGradeId = (v: unknown): v is KpiGradeId => v === 'A' || v === 'B' || v === 'C';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapGrades(g: any): KpiRegionalGrades | null {
-  if (!g || !Array.isArray(g.grades)) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const grades: KpiRegionalGrade[] = KPI_GRADE_IDS.map((id) => g.grades.find((x: any) => x && String(x.id).toUpperCase() === id)).filter(Boolean)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((x: any) => ({
-      id: String(x.id).toUpperCase() as KpiGradeId,
-      name: String(x.name || `Grade ${String(x.id).toUpperCase()}`),
-      staffDailyTarget: Number(x.staff_daily_target) || 0,
-      staffWeeklyTarget: Number(x.staff_weekly_target) || 0,
-      staffMonthlyTarget: Number(x.staff_monthly_target) || 0,
-      staffQuarterlyTarget: Number(x.staff_quarterly_target) || 0,
-    }));
-  if (!grades.length) return null;
-  const staff: Record<string, KpiGradeId> = {};
-  if (g.staff && typeof g.staff === 'object') {
-    Object.entries(g.staff).forEach(([k, v]) => { const u = String(v).toUpperCase(); if (isGradeId(u)) staff[kpiStaffGradeKey(k)] = u; });
-  }
-  const def = String(g.default || 'A').toUpperCase();
-  return { grades, staff, defaultGrade: isGradeId(def) ? def : 'A' };
-}
+import {
+  KPI_GRADE_IDS,
+  kpiStaffGradeKey,
+  kpiOwnGradeId,
+  kpiGradeForStaff,
+  kpiDefaultGrade,
+  kpiGradeStaffTarget,
+  mapKpiRegionalGrades,
+  type KpiGradeId,
+  type KpiRegionalGrade,
+  type KpiRegionalGrades,
+  type KpiTargetKind,
+} from '../utils/kpiGrades';
+export {
+  KPI_GRADE_IDS,
+  kpiStaffGradeKey,
+  kpiOwnGradeId,
+  kpiGradeForStaff,
+  kpiDefaultGrade,
+  kpiGradeStaffTarget,
+  type KpiGradeId,
+  type KpiRegionalGrade,
+  type KpiRegionalGrades,
+  type KpiTargetKind,
+};
+const mapGrades = mapKpiRegionalGrades;
 
 const gradesSqlMissing = (m: string) => /kpi_save_regional_grades|kpi_set_staff_grades|schema cache|does not exist/i.test(m);
 

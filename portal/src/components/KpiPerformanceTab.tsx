@@ -33,7 +33,7 @@ import {
   KpiCategory, KpiPeriod, KPI_PERIOD_LABEL, kpiPeriodRange, kpiCustomRange, ppYmdOf, KpiPointRule, KpiDashboardData,
   KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary, prefetchKpi,
   KpiDailyBranchRaw, KpiDailyStaffRaw, KpiTimeBucketRaw, kpiRegionalRuleMap, kpiTargetsForRegion, kpiHasRegionalPoints,
-  kpiGradeForStaff, kpiDefaultGrade, kpiGradeStaffTarget, type KpiRegionalGrade,
+  kpiGradeForStaff, kpiDefaultGrade, kpiGradeStaffTarget, getCachedKpiSettings, type KpiRegionalGrade,
 } from '../services/kpiService';
 import { isHoTaskCode } from '../services/hoSupportService';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
@@ -1621,9 +1621,18 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       ['kpi', 'field', 'qr', 'cc', 'mv', 'staff', 'branches', 'devices'],
       (_changed, info) => refresh.trigger(info)
     );
+    // (16 Dec 2026) Grade / target edits in Staff Directory or Settings update cached targets in-place (zero DB call):
+    // apply them immediately so KPI Performance reflects Grade A/B/C/D changes right away.
+    const unsubCfg = onPortalSync('kpicfg', () => {
+      const nextTargets = getCachedKpiSettings()?.targets;
+      if (nextTargets) {
+        setData((prev) => (prev ? { ...prev, targets: nextTargets } : prev));
+      }
+    });
     return () => {
       refresh.dispose();
       unsub();
+      unsubCfg();
     };
   }, [loadImpl]);
 
