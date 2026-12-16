@@ -33,9 +33,8 @@ import {
   KpiCategory, KpiPeriod, KPI_PERIOD_LABEL, kpiPeriodRange, kpiCustomRange, ppYmdOf, KpiPointRule, KpiDashboardData,
   KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary, prefetchKpi,
   KpiDailyBranchRaw, KpiDailyStaffRaw, KpiTimeBucketRaw, kpiRegionalRuleMap, kpiTargetsForRegion, kpiHasRegionalPoints,
-  kpiGradeForStaff, kpiDefaultGrade, kpiGradeStaffTarget, getCachedKpiSettings, fetchFastKpiSettings, type KpiRegionalGrade,
+  kpiGradeForStaff, kpiDefaultGrade, kpiGradeStaffTarget, getCachedKpiSettings, fetchFastKpiSettings, type KpiGradeId, type KpiRegionalGrade,
 } from '../services/kpiService';
-import { GRADE_TONE, isKpiGradeId } from '../utils/kpiGrades';
 import { isHoTaskCode } from '../services/hoSupportService';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
 import { todayPP, addDaysYmd, diffDaysYmd, formatRangeLabelPP } from '../utils/time';
@@ -433,21 +432,6 @@ const fmtInt = (n: number) => NF_INT.format(n);
  * (3 Dec 2026) Search: digits only = a Staff ID or a branch code (matches from the start: "105" finds branch 105 and
  * Staff IDs starting 105); anything else = name, ID, branch or position containing the text.
  */
-function KpiGradePill({ id, name, target, unit }: { id?: string; name?: string; target?: number; unit?: string }) {
-  if (!id || !isKpiGradeId(id)) return null;
-  const tone = GRADE_TONE[id];
-  const tip = `${name || `Grade ${id}`}${target && target > 0 ? ` · Target ${fmtPts(target)} ${unit || 'pts'}` : ''}`;
-  return (
-    <span
-      title={tip}
-      data-kpi-staff-grade={id}
-      className={`inline-flex items-center justify-center w-4 h-4 rounded text-[10px] font-bold shrink-0 ${tone.badge}`}
-    >
-      {id}
-    </span>
-  );
-}
-
 const isCodeQuery = (q: string) => /^\d+$/.test(q);
 function matchStaffQuery(q: string, s: { staffId?: string; staffName?: string; branchId?: string; branchName?: string; position?: string; gradeName?: string }): boolean {
   if (!q) return true;
@@ -1356,6 +1340,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [monthlyMatrixYear, setMonthlyMatrixYear] = useState<string>(() => todayPP().slice(0, 4));
   
   const [staffLevelFilter, setStaffLevelFilter] = useState<'all' | 'field' | 'ho_support' | 'reg_support' | 'team_lead' | 'management'>('all');
+  const [staffGradeFilter, setStaffGradeFilter] = useState<'ALL' | KpiGradeId>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | KpiRating>('ALL');
   const [zoneLeadFilter, setZoneLeadFilter] = useState<string>('ALL');
   const [dailyMatrixMonth, setDailyMatrixMonth] = useState<string>(() => {
@@ -2642,6 +2627,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (staffLevelFilter === 'reg_support' && !s.isRegSupport) return false;
       if (staffLevelFilter === 'team_lead' && !s.isTeamLead) return false;
       if (staffLevelFilter === 'management' && !s.isManagement) return false;
+      if (staffGradeFilter !== 'ALL' && (s.isManagement || s.gradeId !== staffGradeFilter)) return false;
       if (branchFilter && s.branchId !== branchFilter) return false;
       if (categoryFilter === 'POS Terminal' && s.posTasks === 0) return false;
       if (categoryFilter === 'Sound Box' && s.sbTasks === 0) return false;
@@ -2747,7 +2733,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       const numB = Number(bv) || 0;
       return staffSortDir === 'asc' ? numA - numB : numB - numA;
     });
-  }, [enrichedStaff, isAdmin, userBranchId, branchFilter, categoryFilter, deferredQuery, staffSortKey, staffSortDir, staffLevelFilter]);
+  }, [enrichedStaff, isAdmin, userBranchId, branchFilter, categoryFilter, deferredQuery, staffSortKey, staffSortDir, staffLevelFilter, staffGradeFilter]);
 
   const activeZoneLead = useMemo(() => {
     if (zoneLeadFilter === 'ALL') return null;
@@ -4021,7 +4007,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     });
   }, [dailyStaffRows, dailyStaffSortKey, dailyStaffSortDir]);
 
-  const dailyStaffPg = usePager(sortedDailyStaffRows.length, [dailyMatrixMonth, branchFilter, categoryFilter, taskFilter, deferredQuery], `${tableMode}:${staffSubView}`);
+  const dailyStaffPg = usePager(sortedDailyStaffRows.length, [dailyMatrixMonth, branchFilter, categoryFilter, taskFilter, deferredQuery, staffGradeFilter], `${tableMode}:${staffSubView}`);
 
   const exportDailyStaffCsv = useLatestFn(async () => {
     if (!matrixTaskStaff.length) return 0;
@@ -4571,6 +4557,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (staffLevelFilter === 'reg_support' && !s.isRegSupport) return false;
       if (staffLevelFilter === 'team_lead' && !s.isTeamLead) return false;
       if (staffLevelFilter === 'management' && !s.isManagement) return false;
+      if (staffGradeFilter !== 'ALL' && (s.isManagement || s.gradeId !== staffGradeFilter)) return false;
       return true;
     });
 
@@ -4711,6 +4698,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     taskFilter,
     isTaskMode,
     staffLevelFilter,
+    staffGradeFilter,
   ]);
 
   const activeMonthlyBaseRows = useMemo(() => {
@@ -4848,7 +4836,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   const monthlyPg = usePager(sortedMonthlyRows.length, [
     tableMode, branchSubView, staffSubView, branchFilter, categoryFilter, taskFilter, deferredQuery,
-    staffLevelFilter, statusFilter, metricMode, monthlyMatrixYear,
+    staffLevelFilter, staffGradeFilter, statusFilter, metricMode, monthlyMatrixYear,
   ], `${tableMode}:${branchSubView}:${staffSubView}`);
 
   const exportMonthlyCsv = useLatestFn(async () => {
@@ -4906,7 +4894,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   });
 
   const branchPg = usePager(statusFilteredBranches.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, statusFilter], `${tableMode}:${branchSubView}`);
-  const staffPg = usePager(statusFilteredStaff.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, staffLevelFilter, statusFilter], `${tableMode}:${staffSubView}`);
+  const staffPg = usePager(statusFilteredStaff.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, staffLevelFilter, staffGradeFilter, statusFilter], `${tableMode}:${staffSubView}`);
 
   const effCustomLo = customFrom <= customTo ? customFrom : customTo;
   const effCustomHi = customFrom <= customTo ? customTo : customFrom;
@@ -5028,6 +5016,33 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const handleStaffLevelChange = useCallback((next: 'all' | 'field' | 'ho_support' | 'reg_support' | 'team_lead' | 'management') => {
     startMatrixTransition(() => setStaffLevelFilter(next));
   }, []);
+  const handleStaffGradeChange = useCallback((next: 'ALL' | KpiGradeId) => {
+    startMatrixTransition(() => setStaffGradeFilter(next));
+  }, []);
+  const staffGradeOptions = useMemo(() => {
+    if (!regGrades || !regGrades.grades.length) return [] as Array<{ id: 'ALL' | KpiGradeId; label: string; count: number }>;
+    const isMon = staffSubView === 'monthly';
+    const base = isMon
+      ? monthlyMatrixData.allStaffRows
+      : (taskFilter === 'ALL'
+          ? enrichedStaff
+          : enrichedStaff.filter((s) => getTaskMetric(s, taskFilter, rmFor(s.isRegional)).count > 0));
+    const countsByGrade = new Map<KpiGradeId, number>();
+    regGrades.grades.forEach((g) => countsByGrade.set(g.id, 0));
+    for (const s of base) {
+      if (s.isManagement || !s.gradeId) continue;
+      const gId = s.gradeId as KpiGradeId;
+      if (countsByGrade.has(gId)) countsByGrade.set(gId, (countsByGrade.get(gId) || 0) + 1);
+    }
+    return [
+      { id: 'ALL' as const, label: 'All Grades', count: base.length },
+      ...regGrades.grades.map((g) => ({
+        id: g.id,
+        label: g.name || `Grade ${g.id}`,
+        count: countsByGrade.get(g.id) || 0,
+      })),
+    ];
+  }, [regGrades, staffSubView, monthlyMatrixData.allStaffRows, taskFilter, enrichedStaff, rmFor]);
   const staffLevelTabs = useMemo(() => {
     const isMon = staffSubView === 'monthly';
     const taskScopedStaff = isMon
@@ -7738,7 +7753,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   ) : (
                     <>
                       <strong className="font-semibold text-slate-800 tabular-nums">{statusFilteredStaff.length}</strong> staff
-                      {(statusFilter !== 'ALL' || taskFilter !== 'ALL') && (
+                      {(statusFilter !== 'ALL' || taskFilter !== 'ALL' || staffGradeFilter !== 'ALL') && (
                         <span className="text-slate-400 font-normal"> of {filteredStaff.length}</span>
                       )}
                       <span className="mx-1.5 text-slate-300">·</span>
@@ -7783,6 +7798,46 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       onClick={() => handleStaffLevelChange('all')}
                       title="Clear level filter"
                       aria-label="Clear level filter"
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden />
+                    </button>
+                  )}
+                </div>
+              )}
+              {tableMode === 'staff' && staffGradeOptions.length > 0 && (
+                <div className="inline-flex items-center gap-1 shrink-0">
+                  <div className="relative inline-flex items-center">
+                    <Layers
+                      className={`w-3.5 h-3.5 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${
+                        staffGradeFilter !== 'ALL' ? 'text-[#0284c7]' : 'text-slate-400'
+                      }`}
+                      aria-hidden
+                    />
+                    <InstantSelect
+                      aria-label="KPI grade filter"
+                      value={staffGradeFilter}
+                      onChange={(v) => handleStaffGradeChange(v as 'ALL' | KpiGradeId)}
+                      className={(v) => `appearance-none h-[30px] pl-7 pr-7 rounded-xl border text-xs cursor-pointer font-medium outline-none transition ${
+                        v !== 'ALL'
+                          ? 'border-[#004e75]/40 bg-sky-50/90 text-[#002F4A]'
+                          : 'border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      {staffGradeOptions.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label} ({g.count})
+                        </option>
+                      ))}
+                    </InstantSelect>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
+                  </div>
+                  {staffGradeFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => handleStaffGradeChange('ALL')}
+                      title="Clear grade filter"
+                      aria-label="Clear grade filter"
                       className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden />
@@ -8057,7 +8112,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                       >
                                         <span className="flex items-center gap-1.5 min-w-0">
                                           {row.isManagement && <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />}
-                                          {!row.isManagement && <KpiGradePill id={row.gradeId} name={row.gradeName} target={row.targetPerMonth} unit={dayUnit} />}
                                           <span className="truncate font-medium text-slate-900 leading-snug">{row.name}</span>
                                         </span>
                                         {row.subLabel && (
@@ -8607,7 +8661,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                         <div key={s.staffId} className="px-3.5 py-2 flex items-center justify-between gap-2">
                                           <div className="flex items-center gap-1.5 min-w-0">
                                             <span className="text-slate-400 font-mono mr-0.5">{idx + 1}.</span>
-                                            {!s.isManagement && <KpiGradePill id={s.gradeId} name={s.gradeName} target={s.effectiveTarget} />}
                                             <span className="font-medium text-slate-900 truncate">{s.staffName}</span>{' '}
                                             <span className="text-slate-500 shrink-0">({s.staffId})</span>
                                           </div>
@@ -8801,7 +8854,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           >
                             <span className="flex items-center gap-1.5 min-w-0">
                               {row.isManagement && <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />}
-                              {!row.isManagement && <KpiGradePill id={row.gradeId} name={row.gradeName} target={row.target} unit={dayUnit} />}
                               <span className="truncate font-medium text-slate-900 leading-snug">{row.staffName}</span>
                             </span>
                             {row.position && (
@@ -9022,9 +9074,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 {s.isManagement && (
                                   <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
                                 )}
-                                {!s.isManagement && (
-                                  <KpiGradePill id={s.gradeId} name={s.gradeName} target={s.effectiveTarget} />
-                                )}
                                 <span className="text-slate-900 font-medium break-words leading-snug">{s.staffName}</span>
                               </span>
                               {s.position && (
@@ -9101,7 +9150,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         </div>
     )}
   </section>
-  ), [activeMonthlyBaseRows.length, activeTargets.label, activeTargets.staff, activeTaskMeta, availableMatrixYears, availableMonths, branchPg, branchSortDir, branchSortKey, branchSubView, categoryFilter, dailyBranchPg, dailyMatrixMonth, dailySortDir, dailySortKey, dailyStaffPg, dailyStaffSortDir, dailyStaffSortKey, data, dayUnit, deferredQuery, enrichedStaff, exportBranchCsv, exportDailyBranchCsv, exportDailyStaffCsv, exportMonthlyCsv, exportStaffCsv, filteredBranches.length, filteredStaff.length, fmtDay, handleStaffLevelChange, handleStatusFilterChange, handleTableModeChange, handleZoneLeadFilterChange, isMatrixPending, isTaskMode, loading, loadingOlderDays, matrixDayTotals.allGrandTotal, matrixDayTotals.avgDailyTotal, matrixDayTotals.totalsByDay, matrixDays, matrixDaysMap, matrixStaffDayTotals.allGrandTotal, matrixStaffDayTotals.avgDailyTotal, matrixStaffDayTotals.totalsByDay, matrixStatusCounts, matrixTabItems, matrixTabValue, metricMode, monthWorkDaysSummary.daysInMonth, monthWorkDaysSummary.weekdayHolidays, monthWorkDaysSummary.weekendDays, monthWorkDaysSummary.workDays, monthlyMatrixMeta, monthlyMatrixYear, monthlyPg, monthlySortDir, monthlySortKey, monthlyTotals.avgPerMonth, monthlyTotals.byMonth, monthlyTotals.byMonthPoints, monthlyTotals.byMonthTasks, monthlyTotals.grandPoints, monthlyTotals.grandTasks, monthlyTotals.grandTotal, monthlyTotals.pct, monthlyTotals.totalTargetPerMonth, needsOlderDays, olderCovered, olderDaysError, openBranch, openStaff, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, periodPacing, headerTargetEl, query, rmFor, ruleMap, sortedDailyBranchRows, sortedDailyStaffRows, sortedMonthlyRows, staffLevelFilter, staffLevelTabs, staffPg, staffSortDir, staffSortKey, staffSubView, statusFilter, statusFilteredBranches, statusFilteredStaff, stepDailyMonth, stepMatrixYear, tableMode, tableTaskFilterEl, taskFilter, teamLeads, trackedMatrixMonthCount, triggerToast, view, zoneLeadFilter]);
+  ), [activeMonthlyBaseRows.length, activeTargets.label, activeTargets.staff, activeTaskMeta, availableMatrixYears, availableMonths, branchPg, branchSortDir, branchSortKey, branchSubView, categoryFilter, dailyBranchPg, dailyMatrixMonth, dailySortDir, dailySortKey, dailyStaffPg, dailyStaffSortDir, dailyStaffSortKey, data, dayUnit, deferredQuery, enrichedStaff, exportBranchCsv, exportDailyBranchCsv, exportDailyStaffCsv, exportMonthlyCsv, exportStaffCsv, filteredBranches.length, filteredStaff.length, fmtDay, handleStaffLevelChange, handleStatusFilterChange, handleTableModeChange, handleZoneLeadFilterChange, isMatrixPending, isTaskMode, loading, loadingOlderDays, matrixDayTotals.allGrandTotal, matrixDayTotals.avgDailyTotal, matrixDayTotals.totalsByDay, matrixDays, matrixDaysMap, matrixStaffDayTotals.allGrandTotal, matrixStaffDayTotals.avgDailyTotal, matrixStaffDayTotals.totalsByDay, matrixStatusCounts, matrixTabItems, matrixTabValue, metricMode, monthWorkDaysSummary.daysInMonth, monthWorkDaysSummary.weekdayHolidays, monthWorkDaysSummary.weekendDays, monthWorkDaysSummary.workDays, monthlyMatrixMeta, monthlyMatrixYear, monthlyPg, monthlySortDir, monthlySortKey, monthlyTotals.avgPerMonth, monthlyTotals.byMonth, monthlyTotals.byMonthPoints, monthlyTotals.byMonthTasks, monthlyTotals.grandPoints, monthlyTotals.grandTasks, monthlyTotals.grandTotal, monthlyTotals.pct, monthlyTotals.totalTargetPerMonth, needsOlderDays, olderCovered, olderDaysError, openBranch, openStaff, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, periodPacing, headerTargetEl, query, rmFor, ruleMap, sortedDailyBranchRows, sortedDailyStaffRows, sortedMonthlyRows, staffGradeFilter, staffGradeOptions, handleStaffGradeChange, staffLevelFilter, staffLevelTabs, staffPg, staffSortDir, staffSortKey, staffSubView, statusFilter, statusFilteredBranches, statusFilteredStaff, stepDailyMonth, stepMatrixYear, tableMode, tableTaskFilterEl, taskFilter, teamLeads, trackedMatrixMonthCount, triggerToast, view, zoneLeadFilter]);
 
   return (
     <div className="flex flex-col gap-6 sm:gap-7 apple-tab-panel" aria-label="KPI Performance">
