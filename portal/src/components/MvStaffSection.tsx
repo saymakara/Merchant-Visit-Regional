@@ -39,6 +39,7 @@ import type { Branch } from '../types';
 import { IS_REGIONAL } from '../lib/edition';
 
 type RegionTab = 'ALL' | 'Phnom Penh' | 'Regional' | 'Special Shift';
+type GradeFilter = 'ALL' | KpiGradeId | 'NONE';
 /** (10 Dec 2026) the Regional portal has Regional staff only: every staff member there is Regional (no region split) */
 const isRegionalMv = (s: { region: string }): boolean => IS_REGIONAL || s.region === 'Regional';
 const POLL_MS = 20_000;
@@ -61,16 +62,24 @@ export const MvStaffSection: React.FC<{
 }> = ({ isAdmin, isSuperAdmin = false, branches, portalEmpIds, triggerToast }) => {
   const data = useMvStaff();
   const [region, setRegion] = useState<RegionTab>('ALL');
+  const [gradeFilter, setGradeFilter] = useState<GradeFilter>('ALL');
   // (3 Dec 2026) Regional KPI grades (null: the SQL of 3 Dec 2026 is not run - no KPI Grade column)
   const [grades, setGrades] = useState<KpiRegionalGrades | null>(() => getCachedKpiSettings()?.targets?.regionalGrades || null);
   const [gradeBusy, setGradeBusy] = useState<Set<string>>(new Set());
   useEffect(() => {
     let alive = true;
-    const load = () => {
-      void fetchFastKpiSettings().then((d) => { if (alive) setGrades(d?.targets?.regionalGrades || null); }).catch(() => undefined);
+    const load = (force = false) => {
+      void fetchFastKpiSettings(force).then((d) => { if (alive) setGrades(d?.targets?.regionalGrades || null); }).catch(() => undefined);
     };
     load();
-    const off = onPortalSync('kpicfg', () => { if (alive) setGrades(getCachedKpiSettings()?.targets?.regionalGrades || null); });
+    const off = onPortalSync('kpicfg', (_changed, info) => {
+      if (!alive) return;
+      if (!info.local) {
+        load(true);
+        return;
+      }
+      setGrades(getCachedKpiSettings()?.targets?.regionalGrades || null);
+    });
     return () => { alive = false; off(); };
   }, []);
   const gradeName = useCallback((id: KpiGradeId) => grades?.grades.find((g) => g.id === id)?.name || `Grade ${id}`, [grades]);
@@ -123,14 +132,34 @@ export const MvStaffSection: React.FC<{
   }, [all, levelOf]);
   const gradesOn = !!grades && counts.reg + (showRemoved ? counts.removed : 0) > 0;
 
-  const matched = useMemo(() => {
-    const qq = q.trim().toLowerCase();
+  const regionFiltered = useMemo(() => {
     return all.filter((s) => {
       if (!showRemoved && !s.inSheet) return false;
       const isSS = levelOf(s.staffId) === 'SPECIAL_SHIFT';
       if (region === 'Special Shift' && !isSS) return false;
       if (region === 'Phnom Penh' && (s.region !== 'Phnom Penh' || isSS)) return false;
       if (region === 'Regional' && s.region !== 'Regional') return false;
+      return true;
+    });
+  }, [all, region, showRemoved, levelOf]);
+
+  const gradeCounts = useMemo(() => {
+    const c: Record<'ALL' | KpiGradeId | 'NONE', number> = { ALL: 0, A: 0, B: 0, C: 0, D: 0, NONE: 0 };
+    if (!gradesOn) return c;
+    for (const s of regionFiltered) {
+      if (!isRegionalMv(s)) continue;
+      c.ALL += 1;
+      c[gradeIdOf(s)] += 1;
+    }
+    return c;
+  }, [regionFiltered, gradesOn, gradeIdOf]);
+
+  const matched = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    return regionFiltered.filter((s) => {
+      if (gradesOn && gradeFilter !== 'ALL') {
+        if (!isRegionalMv(s) || gradeIdOf(s) !== gradeFilter) return false;
+      }
       if (!qq) return true;
       const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? ' team lead' : '');
       const ownG = gradeIdOf(s);
@@ -139,7 +168,7 @@ export const MvStaffSection: React.FC<{
         : '';
       return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${s.region} ${kpiRole} ${gradeTxt} ${s.telegram ? '@' + s.telegram : ''}`.toLowerCase().includes(qq);
     });
-  }, [all, q, region, showRemoved, branchName, levelOf, teamLeadOf, gradesOn, gradeIdOf, gradeName, grades?.defaultGrade]);
+  }, [regionFiltered, q, branchName, levelOf, teamLeadOf, gradesOn, gradeFilter, gradeIdOf, gradeName, grades?.defaultGrade]);
 
   const { sorted, sort, toggle } = useSort<MvStaff>(matched, {
     id: (s) => s.staffId,
@@ -151,7 +180,7 @@ export const MvStaffSection: React.FC<{
     kpi: (s) => LEVEL_RANK[levelOf(s.staffId)] * 2 + (teamLeadOf(s.staffId) ? 0 : 1),
     status: (s) => (s.inSheet ? (s.active ? 'Active' : 'Inactive') : 'Removed'),
   });
-  const pg = usePager(sorted.length, [q, region, showRemoved]);
+  const pg = usePager(sorted.length, [q, region, showRemoved, gradeFilter]);
 
   // (3 Dec 2026) set the grade of one or more Regional staff (null: back to the default grade)
   const setGrade = useCallback(async (ids: string[], g: KpiGradeId | null) => {
@@ -160,8 +189,9 @@ export const MvStaffSection: React.FC<{
     try {
       const t = await setKpiStaffGradesOnServer(ids, g);
       setGrades(t.regionalGrades || null);
+      const nextDefault = t.regionalGrades?.defaultGrade || grades?.defaultGrade || 'A';
       const who = ids.length === 1 ? (all.find((s) => s.staffId === ids[0])?.name || ids[0]) : `${ids.length} staff`;
-      triggerToast(g ? `KPI grade: ${who} → ${g} · ${gradeName(g)}` : `KPI grade: ${who} → default grade (${gradeName(grades?.defaultGrade || 'A')})`);
+      triggerToast(g ? `KPI grade: ${who} → ${g} · ${gradeName(g)}` : `KPI grade: ${who} → default grade (${gradeName(nextDefault)})`);
     } catch (e) {
       triggerToast(`Could not set the KPI grade: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -374,11 +404,58 @@ export const MvStaffSection: React.FC<{
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search ID, name, branch, KPI role…"
+            placeholder={gradesOn ? 'Search ID, name, branch, grade, KPI role…' : 'Search ID, name, branch, KPI role…'}
             aria-label="Search Merchant Visit staff"
             className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white outline-none focus:border-[#1e5b88]"
           />
         </div>
+        {gradesOn && grades && (
+          <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Filter by KPI grade" data-mv-grade-filter>
+            <button
+              type="button"
+              onClick={() => setGradeFilter('ALL')}
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium border cursor-pointer transition-colors ${
+                gradeFilter === 'ALL'
+                  ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              All <span className="tabular-nums opacity-75 ml-0.5">{gradeCounts.ALL}</span>
+            </button>
+            {grades.grades.map((g) => {
+              const on = gradeFilter === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setGradeFilter(on ? 'ALL' : g.id)}
+                  title={`${g.name} (${g.staffDailyTarget} pts/day · ${g.staffMonthlyTarget} pts/mo)`}
+                  data-mv-grade-filter-btn={g.id}
+                  className={`px-2 py-1 rounded-lg text-[11.5px] font-semibold border cursor-pointer transition-colors ${
+                    on
+                      ? `${GRADE_TONE[g.id].active} border-transparent`
+                      : `bg-white ${GRADE_TONE[g.id].text} border-slate-200 hover:bg-slate-50`
+                  }`}
+                >
+                  {g.id} <span className="tabular-nums opacity-75 font-medium ml-0.5">{gradeCounts[g.id]}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setGradeFilter(gradeFilter === 'NONE' ? 'ALL' : 'NONE')}
+              title={`Staff using the default grade (${gradeName(grades.defaultGrade)})`}
+              data-mv-grade-filter-btn="NONE"
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium border cursor-pointer transition-colors ${
+                gradeFilter === 'NONE'
+                  ? 'bg-slate-700 text-white border-slate-700'
+                  : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Default <span className="tabular-nums opacity-75 ml-0.5">{gradeCounts.NONE}</span>
+            </button>
+          </div>
+        )}
         {counts.removed > 0 && (
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
             <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />

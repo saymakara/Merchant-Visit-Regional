@@ -63,4 +63,33 @@ assert.equal(kpiGradeForStaff(mapped3, '1001')?.id, 'A');
 assert.equal(kpiGradeForStaff(mapped3, '1002')?.id, 'A'); // falls back cleanly to first grade if D not yet in grades
 console.log('PASS backward compatibility with 3-grade server payload');
 
+// Mixed-grade branch rollup: Grade A (25/450), Grade B (20/360), Grade C (18/324), Grade D (16/352), + ungraded (default A) + Management (exempt)
+const customMonthlyPayload = mapKpiRegionalGrades({
+  grades: [
+    { id: 'A', name: 'Grade A', staff_daily_target: 25, staff_weekly_target: 125, staff_monthly_target: 450, staff_quarterly_target: 1350 },
+    { id: 'B', name: 'Grade B', staff_daily_target: 20, staff_weekly_target: 100, staff_monthly_target: 360, staff_quarterly_target: 1080 },
+    { id: 'C', name: 'Grade C', staff_daily_target: 18, staff_weekly_target: 90, staff_monthly_target: 324, staff_quarterly_target: 972 },
+    { id: 'D', name: 'Grade D', staff_daily_target: 16, staff_weekly_target: 80, staff_monthly_target: 352, staff_quarterly_target: 1056 },
+  ],
+  staff: { '2001': 'A', '2002': 'B', '2003': 'C', '2004': 'D' },
+  default: 'A',
+})!;
+const branchRoster = [
+  { staffId: '2001', isManagement: false }, // Grade A: 25 / 450
+  { staffId: '2002', isManagement: false }, // Grade B: 20 / 360
+  { staffId: '2003', isManagement: false }, // Grade C: 18 / 324
+  { staffId: '2004', isManagement: false }, // Grade D: 16 / 352
+  { staffId: '2005', isManagement: false }, // Default (A): 25 / 450
+  { staffId: '2006', isManagement: true },  // Management: exempt (0)
+];
+const branchDailySum = branchRoster
+  .filter((s) => !s.isManagement)
+  .reduce((acc, s) => acc + kpiGradeStaffTarget(kpiGradeForStaff(customMonthlyPayload, s.staffId)!, 'daily'), 0);
+const branchMonthlySum = branchRoster
+  .filter((s) => !s.isManagement)
+  .reduce((acc, s) => acc + kpiGradeStaffTarget(kpiGradeForStaff(customMonthlyPayload, s.staffId)!, 'monthly'), 0);
+assert.equal(branchDailySum, 25 + 20 + 18 + 16 + 25);
+assert.equal(branchMonthlySum, 450 + 360 + 324 + 352 + 450);
+console.log('PASS mixed A/B/C/D + default + management-exempt branch target sum is exact');
+
 console.log('ALL PASSED');

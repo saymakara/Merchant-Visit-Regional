@@ -141,43 +141,55 @@ const mapGrades = mapKpiRegionalGrades;
 
 const gradesSqlMissing = (m: string) => /kpi_save_regional_grades|kpi_set_staff_grades|schema cache|does not exist/i.test(m);
 
+/** (16 Dec 2026) Serialize grade writes so rapid clicks across multiple rows in Staff Directory never resolve out of order. */
+let gradeWriteChain: Promise<unknown> = Promise.resolve();
+function enqueueGradeWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const next = gradeWriteChain.then(fn, fn);
+  gradeWriteChain = next.catch(() => undefined);
+  return next;
+}
+
 /** (3 Dec 2026) Save the Regional grade names and targets (Super Admin only); the staff grades are kept. */
-export async function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promise<KpiTargets> {
-  const { data, error } = await supabase.rpc('kpi_save_regional_grades', {
-    p: {
-      grades: g.grades.map((x) => ({
-        id: x.id, name: x.name.trim(),
-        staff_daily_target: x.staffDailyTarget, staff_weekly_target: x.staffWeeklyTarget,
-        staff_monthly_target: x.staffMonthlyTarget, staff_quarterly_target: x.staffQuarterlyTarget,
-      })),
-      default: g.defaultGrade,
-    },
-  });
-  if (error) {
-    if (gradesSqlMissing(error.message)) {
-      throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
+export function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promise<KpiTargets> {
+  return enqueueGradeWrite(async () => {
+    const { data, error } = await supabase.rpc('kpi_save_regional_grades', {
+      p: {
+        grades: g.grades.map((x) => ({
+          id: x.id, name: x.name.trim(),
+          staff_daily_target: x.staffDailyTarget, staff_weekly_target: x.staffWeeklyTarget,
+          staff_monthly_target: x.staffMonthlyTarget, staff_quarterly_target: x.staffQuarterlyTarget,
+        })),
+        default: g.defaultGrade,
+      },
+    });
+    if (error) {
+      if (gradesSqlMissing(error.message)) {
+        throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
+      }
+      throw new Error(error.message.replace(/^INPUT:\s*/, ''));
     }
-    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
-  }
-  const mapped = mapTargets(data);
-  patchCachedKpiTargets(mapped);
-  emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
-  return mapped;
+    const mapped = mapTargets(data);
+    patchCachedKpiTargets(mapped);
+    emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
+    return mapped;
+  });
 }
 
 /** (3 Dec 2026) Set the grade of staff members in Staff Directory (Super Admin only); null = back to the default grade. */
-export async function setKpiStaffGradesOnServer(staffIds: string[], grade: KpiGradeId | null): Promise<KpiTargets> {
-  const { data, error } = await supabase.rpc('kpi_set_staff_grades', {
-    p: { staff_ids: staffIds.map((x) => String(x).trim()).filter(Boolean), grade },
+export function setKpiStaffGradesOnServer(staffIds: string[], grade: KpiGradeId | null): Promise<KpiTargets> {
+  return enqueueGradeWrite(async () => {
+    const { data, error } = await supabase.rpc('kpi_set_staff_grades', {
+      p: { staff_ids: staffIds.map((x) => String(x).trim()).filter(Boolean), grade },
+    });
+    if (error) {
+      if (gradesSqlMissing(error.message)) throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
+      throw new Error(error.message.replace(/^INPUT:\s*/, ''));
+    }
+    const mapped = mapTargets(data);
+    patchCachedKpiTargets(mapped);
+    emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
+    return mapped;
   });
-  if (error) {
-    if (gradesSqlMissing(error.message)) throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
-    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
-  }
-  const mapped = mapTargets(data);
-  patchCachedKpiTargets(mapped);
-  emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
-  return mapped;
 }
 
 export interface KpiTargets {
@@ -818,10 +830,30 @@ export function removeCachedKpiRule(code: string): void {
 export function patchCachedKpiTargets(targets: KpiTargets): void {
   if (cachedSettings) {
     cachedSettings = { ...cachedSettings, targets };
+  } else {
+    const firstSummary = summaryCache.values().next().value as KpiDashboardData | undefined;
+    cachedSettings = { rules: firstSummary?.rules || DEFAULT_KPI_RULES, targets };
   }
+  cachedSettingsAt = Date.now();
   summaryCache.forEach((v, k) => {
     summaryCache.set(k, { ...v, targets });
+    pendingSlicesToPersist.set(k, { rules: v.rules, targets, staff: v.staff, fetchedAt: kpiBorn.get(k) || Date.now() });
   });
+  diskSlices.forEach((slice, k) => {
+    diskSlices.set(k, { ...slice, targets });
+  });
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const storageKey = sessionStorage.key(i);
+      if (storageKey && storageKey.startsWith(SESSION_CACHE_PREFIX)) {
+        const raw = sessionStorage.getItem(storageKey);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as { rules?: KpiPointRule[]; targets?: KpiTargets; staff?: KpiStaffRaw[]; fetchedAt?: number };
+        sessionStorage.setItem(storageKey, JSON.stringify({ ...parsed, targets }));
+      }
+    }
+  } catch { /* ignore storage errors */ }
+  if (pendingSlicesToPersist.size > 0) scheduleKpiStorageFlush();
 }
 
 /**
