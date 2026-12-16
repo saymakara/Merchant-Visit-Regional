@@ -5,7 +5,7 @@
 // Everyone else sees the same card, read-only.
 import { memo, useEffect, useMemo, useState } from 'react';
 import { IS_REGIONAL } from '../lib/edition';
-import { Layers, Loader2, Save, Star, RotateCcw, Pencil, Users } from 'lucide-react';
+import { Layers, Loader2, Save, Star, RotateCcw, Pencil, Users, RefreshCw } from 'lucide-react';
 import {
   kpiOwnGradeId,
   type KpiGradeId,
@@ -60,6 +60,33 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
 
   // the week and quarter follow the day and month, as for the Phnom Penh targets
   const weekDays = workingDaysMode === 'mon_fri' ? 5 : 6;
+  const outOfSync = useMemo(
+    () =>
+      form.grades.some((g) => {
+        const expectedMonthly = Math.round(g.staffDailyTarget * effectiveWorkDays);
+        const expectedWeekly = Math.round(g.staffDailyTarget * weekDays);
+        return (
+          g.staffMonthlyTarget !== expectedMonthly ||
+          g.staffWeeklyTarget !== expectedWeekly ||
+          g.staffQuarterlyTarget !== g.staffMonthlyTarget * 3
+        );
+      }),
+    [form.grades, effectiveWorkDays, weekDays]
+  );
+  const syncAllToWorkDays = () => {
+    setForm((prev) => ({
+      ...prev,
+      grades: prev.grades.map((g) => {
+        const m = Math.round(g.staffDailyTarget * effectiveWorkDays);
+        return {
+          ...g,
+          staffWeeklyTarget: Math.round(g.staffDailyTarget * weekDays),
+          staffMonthlyTarget: m,
+          staffQuarterlyTarget: m * 3,
+        };
+      }),
+    }));
+  };
   const onDaily = (id: KpiGradeId, raw: string) => {
     const d = Math.max(0, Number(raw) || 0);
     const m = Math.round(d * effectiveWorkDays);
@@ -104,7 +131,18 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
           </p>
         </div>
         {canEdit && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {outOfSync && (
+              <button
+                type="button"
+                onClick={syncAllToWorkDays}
+                data-kpi-grades-sync-days
+                title={`Recalculate Monthly (Daily × ${effectiveWorkDays} workdays), Weekly & Quarterly for all grades`}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-medium text-sky-800 cursor-pointer transition"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden /> Sync all to {effectiveWorkDays}d
+              </button>
+            )}
             {dirty && (
               <>
                 <span className="text-[11px] font-medium text-amber-700" data-kpi-grades-dirty>Unsaved changes</span>
@@ -171,10 +209,25 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
                 {([
                   ['staffDailyTarget', 'Daily', 'pts/day', onDaily],
                   ['staffMonthlyTarget', 'Monthly', 'pts/mo', onMonthly],
-                ] as const).map(([key, label, unit, on]) => (
+                ] as const).map(([key, label, unit, on]) => {
+                  const expectedMonthly = Math.round(g.staffDailyTarget * effectiveWorkDays);
+                  const daysMismatch = key === 'staffMonthlyTarget' && g.staffDailyTarget > 0 && g.staffMonthlyTarget !== expectedMonthly;
+                  const impliedDays = daysMismatch ? Math.round((g.staffMonthlyTarget / g.staffDailyTarget) * 10) / 10 : null;
+                  return (
                   <label key={key} className={`rounded-lg ${tone.soft} px-2.5 py-1.5 block`}>
-                    <span className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-slate-600">
-                      <span>{label}</span><span className="normal-case tracking-normal font-medium text-slate-500">{unit}</span>
+                    <span className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-600">
+                      <span>{label}</span>
+                      <span className="normal-case tracking-normal font-medium text-slate-500 inline-flex items-center gap-1">
+                        {daysMismatch && impliedDays !== null && (
+                          <span
+                            className="text-[10px] font-semibold text-amber-700 bg-amber-100/90 px-1 rounded tabular-nums"
+                            title={`Currently Daily × ${impliedDays}d (Effective Workdays is ${effectiveWorkDays}d = ${expectedMonthly} pts/mo)`}
+                          >
+                            ×{impliedDays}d
+                          </span>
+                        )}
+                        <span>{unit}</span>
+                      </span>
                     </span>
                     {canEdit ? (
                       <input
@@ -191,7 +244,8 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
                       <span className={`block mt-0.5 text-lg font-bold ${tone.text} tabular-nums`}>{fmt(g[key])}</span>
                     )}
                   </label>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-slate-500">
