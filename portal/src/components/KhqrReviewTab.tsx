@@ -1024,14 +1024,8 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
           <CopyableRecordId id={e.recordId} />
         </span>
         <span className="truncate">{QR_ACTIVITY_LABEL[e.activity]}</span>
-        <span className="min-w-0 flex items-center" title={e.tag ? `Market Coverage · ${e.tag}` : undefined}>
-          {e.tag ? (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 max-w-full truncate">
-              {e.tag}
-            </span>
-          ) : (
-            <span className="text-slate-300">—</span>
-          )}
+        <span className="truncate" title={e.tag ? `Market Coverage · ${e.tag}` : undefined}>
+          {e.tag || '—'}
         </span>
         <span className="block truncate text-slate-900" title={e.merchantNameKh ? `${e.merchantName} · ${e.merchantNameKh}` : e.merchantName}>
           {e.merchantName || e.merchantNameKh || '—'}

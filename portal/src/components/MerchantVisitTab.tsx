@@ -470,16 +470,8 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
           <CopyableRecordId id={v.recordId} />
         </span>
         <span className="truncate" title={v.activity}>{v.activity || '—'}</span>
-        <span className="min-w-0 flex items-center" title={displayTag ? `${isBoothTag ? 'Booth Tag' : 'Tag'}: ${displayTag}` : undefined}>
-          {displayTag ? (
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono border max-w-full truncate ${
-              isBoothTag ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            }`}>
-              {displayTag}
-            </span>
-          ) : (
-            <span className="text-slate-300">—</span>
-          )}
+        <span className="truncate" title={displayTag ? `${isBoothTag ? 'Booth Tag' : 'Tag'}: ${displayTag}` : undefined}>
+          {displayTag || '—'}
         </span>
         <span className="leading-tight min-w-0">
           <span className="block truncate text-slate-900" title={v.merchantName}>{v.merchantName || '—'}</span>
