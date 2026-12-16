@@ -55,7 +55,9 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
-import { prefetchKpi } from '../services/kpiService';
+import { getCachedKpiSettings, prefetchKpi } from '../services/kpiService';
+import { GRADE_TONE, kpiGradeForStaff } from '../utils/kpiGrades';
+import { useMvStaff, type MvStaff } from '../services/mvStaffService';
 import { prefetchAudit } from '../services/auditCache';
 import { prefetchStaff } from '../services/staffCache';
 import { prefetchSims } from '../services/materialsService';
@@ -537,6 +539,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   );
 });
 
+export interface RegionalQuickJump {
+  seq: number;
+  target: 'kpi_staff' | 'kpi_branch' | 'mv_staff';
+  query: string;
+  branchId?: string;
+}
+
 interface HeaderProps {
   appSettings?: AppSettings;
   role: UserRole;
@@ -564,6 +573,7 @@ interface HeaderProps {
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
   onTrace?: (q: string) => void;
+  onRegionalJump?: (jump: Omit<RegionalQuickJump, 'seq'>) => void;
   onlineOperators?: OnlineOperatorPresence[];
 }
 
@@ -588,6 +598,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   searchQuery,
   onSearchChange,
   onTrace,
+  onRegionalJump,
   onlineOperators: _onlineOperators = [],
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
@@ -692,8 +703,96 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isSearchFocused]);
 
-  // Fast single-pass search across devices & branches
+  // (16 Dec 2026) Regional quick search uses the already-loaded Merchant Visit Staff list & KPI grades (zero extra DB calls)
+  const mvStaffData = useMvStaff();
+  const regionalPages = useMemo(() => {
+    const pages: Array<{ id: string; subTab?: string; label: string; hint: string; keywords: string; icon: React.ElementType }> = [
+      { id: 'dashboard', label: 'Dashboard', hint: 'Overview & daily volume', keywords: 'dashboard overview home summary chart', icon: LayoutDashboard },
+      { id: 'kpi_performance', label: 'KPI Performance', hint: 'Staff & branch KPI targets', keywords: 'kpi performance target points grade rank pacing', icon: Trophy },
+      { id: 'back_office_kpi', label: 'My Daily KPI', hint: 'Record daily back-office tasks', keywords: 'my daily kpi back office entry tasks', icon: Briefcase },
+      { id: 'mobile_sync', label: 'POS Terminal Records', hint: 'Merchant App POS submissions', keywords: 'pos terminal records install replace battery', icon: Cpu },
+      { id: 'mobile_sync_sb', label: 'Sound Box Records', hint: 'Merchant App Sound Box submissions', keywords: 'sound box sb records maintenance', icon: Volume2 },
+      { id: 'mobile_sync_khqr', label: 'KHQR Records', hint: 'KHQR scans & materials', keywords: 'khqr qr records scan material', icon: QrCode },
+      { id: 'mobile_sync_visit', label: 'Merchant Visit Records', hint: 'Field visits & booth events', keywords: 'merchant visit mv booth standby vip', icon: ClipboardList },
+      { id: 'mobile_sync_cc', label: 'Credit Card Records', hint: 'Credit card submissions', keywords: 'credit card cc primary supplementary', icon: CreditCard },
+      { id: 'users', label: 'Staff Directory', hint: 'Staff accounts & KPI grades', keywords: 'staff directory merchant visit grade telegram role', icon: UserCog },
+      { id: 'audit_log', label: 'Audit Trail', hint: 'Portal activity history', keywords: 'audit trail log history activity', icon: History },
+    ];
+    if (role === 'SUPER_ADMIN') {
+      pages.push(
+        { id: 'settings', subTab: 'kpi', label: 'KPI Settings & Grades', hint: 'Grade A / B / C / D targets & point matrix', keywords: 'settings kpi grade a b c d target points workdays holiday', icon: Settings },
+        { id: 'settings', label: 'Settings', hint: 'Portal configuration', keywords: 'settings config brand logo', icon: Settings },
+      );
+    }
+    return pages;
+  }, [role]);
+
+  const regionalSearchResults = useMemo(() => {
+    if (!IS_REGIONAL) return { staff: [] as Array<{ s: MvStaff; branchLabel: string; gradeId: 'A' | 'B' | 'C' | 'D' | null; gradeName: string }>, branches: [] as Array<{ id: string; name: string; staffCount: number }>, pages: [] as typeof regionalPages };
+    const term = localSearch.trim().toLowerCase();
+    if (!term) return { staff: [], branches: [], pages: [] };
+
+    const regGrades = getCachedKpiSettings()?.targets?.regionalGrades || null;
+    const branchNameById = new Map<string, string>();
+    for (const b of branches) branchNameById.set(String(b.id), b.name);
+
+    const liveStaff = (mvStaffData?.staff || []).filter((s) => s.inSheet && s.active);
+    const staffCountByBranch = new Map<string, { id: string; name: string; staffCount: number }>();
+    for (const b of branches) {
+      staffCountByBranch.set(String(b.id), { id: String(b.id), name: b.name, staffCount: 0 });
+    }
+    for (const s of liveStaff) {
+      const bid = String(s.branchId || '').trim();
+      if (!bid) continue;
+      const cur = staffCountByBranch.get(bid);
+      if (cur) cur.staffCount += 1;
+      else {
+        const cleaned = s.branchText ? s.branchText.replace(/^\s*\d+\s*[-·]\s*/, '').trim() : `Branch ${bid}`;
+        staffCountByBranch.set(bid, { id: bid, name: cleaned || `Branch ${bid}`, staffCount: 1 });
+      }
+    }
+
+    const matchedStaff: Array<{ s: MvStaff; branchLabel: string; gradeId: 'A' | 'B' | 'C' | 'D' | null; gradeName: string }> = [];
+    for (let i = 0; i < liveStaff.length; i++) {
+      const s = liveStaff[i];
+      const bName = branchNameById.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*[-·]\s*/, '') : s.branchText) || '';
+      const g = kpiGradeForStaff(regGrades, s.staffId);
+      const hay = `${s.staffId} ${s.name} ${s.branchId} ${bName} ${s.telegram ? '@' + s.telegram : ''} ${g ? `${g.id} ${g.name}` : ''}`.toLowerCase();
+      if (hay.includes(term)) {
+        matchedStaff.push({ s, branchLabel: bName || s.branchText || '—', gradeId: g?.id || null, gradeName: g?.name || '' });
+        if (matchedStaff.length >= 6) break;
+      }
+    }
+
+    const matchedBranches: Array<{ id: string; name: string; staffCount: number }> = [];
+    for (const b of staffCountByBranch.values()) {
+      if (b.id.toLowerCase().includes(term) || b.name.toLowerCase().includes(term)) {
+        matchedBranches.push(b);
+        if (matchedBranches.length >= 4) break;
+      }
+    }
+    matchedBranches.sort((a, b) => b.staffCount - a.staffCount || a.id.localeCompare(b.id, 'en', { numeric: true }));
+
+    const matchedPages = regionalPages
+      .filter((p) => `${p.label} ${p.hint} ${p.keywords}`.toLowerCase().includes(term))
+      .slice(0, 3);
+
+    return { staff: matchedStaff, branches: matchedBranches, pages: matchedPages };
+  }, [localSearch, mvStaffData, branches, regionalPages]);
+
+  const triggerRegionalJump = (jump: Omit<RegionalQuickJump, 'seq'>) => {
+    setIsSearchFocused(false);
+    setLocalSearch('');
+    if (onRegionalJump) {
+      onRegionalJump(jump);
+    } else {
+      onSelectTab(jump.target === 'mv_staff' ? 'users' : 'kpi_performance');
+    }
+  };
+
+  // Fast single-pass search across devices & branches (Stock Inventory edition)
   const searchResults = useMemo(() => {
+    if (IS_REGIONAL) return { devices: [], branches: [] };
     const term = localSearch.trim().toLowerCase();
     if (!term) return { devices: [], branches: [] };
 
@@ -797,12 +896,34 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    onSearchChange?.(localSearch.trim());
+                    const trimmed = localSearch.trim();
+                    if (IS_REGIONAL) {
+                      if (!trimmed) return;
+                      if (regionalSearchResults.staff.length > 0) {
+                        const first = regionalSearchResults.staff[0].s;
+                        triggerRegionalJump({ target: 'kpi_staff', query: first.staffId || first.name });
+                      } else if (regionalSearchResults.branches.length > 0) {
+                        const firstB = regionalSearchResults.branches[0];
+                        triggerRegionalJump({ target: 'kpi_branch', query: firstB.id, branchId: firstB.id });
+                      } else if (regionalSearchResults.pages.length > 0) {
+                        const firstP = regionalSearchResults.pages[0];
+                        setIsSearchFocused(false);
+                        setLocalSearch('');
+                        onSelectTab(firstP.id, firstP.subTab);
+                      } else if (onTrace && trimmed.length >= 4) {
+                        setIsSearchFocused(false);
+                        onTrace(trimmed);
+                      } else {
+                        triggerRegionalJump({ target: 'kpi_staff', query: trimmed });
+                      }
+                      return;
+                    }
+                    onSearchChange?.(trimmed);
                     onSelectTab('inventory_pos');
                     setIsSearchFocused(false);
                   }
                 }}
-                placeholder="Quick search serial, MID, branch..."
+                placeholder={IS_REGIONAL ? 'Quick search staff, branch, MID, or page…' : 'Quick search serial, MID, branch...'}
                 className="w-full text-xs font-medium text-zinc-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
               />
               {localSearch ? (
@@ -841,11 +962,165 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       onClick={() => { setIsSearchFocused(false); onTrace(localSearch.trim()); }}
                       className="w-full px-4 py-2.5 text-left text-xs text-[#002F4A] bg-sky-50 hover:bg-sky-100 flex items-center gap-2 cursor-pointer"
                     >
-                      <Search className="w-3.5 h-3.5" />
-                      <span>Show everything about &ldquo;{localSearch.trim()}&rdquo; (status, history, requests, phone records)</span>
+                      <Search className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {IS_REGIONAL
+                          ? <>Trace &ldquo;{localSearch.trim()}&rdquo; in Merchant App Records &amp; Audit Trail</>
+                          : <>Show everything about &ldquo;{localSearch.trim()}&rdquo; (status, history, requests, phone records)</>}
+                      </span>
                     </button>
                   )}
                   {/* Results List */}
+                  {IS_REGIONAL ? (
+                    <>
+                      <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100 custom-scrollbar p-1.5">
+                        {regionalSearchResults.staff.length === 0 && regionalSearchResults.branches.length === 0 && regionalSearchResults.pages.length === 0 ? (
+                          <div className="py-7 px-4 text-center">
+                            <div className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mx-auto mb-2">
+                              <Search className="w-4 h-4" />
+                            </div>
+                            <div className="text-xs font-bold text-zinc-800">No matching staff, branch, or page</div>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {localSearch.trim().length >= 4
+                                ? 'Press Enter or click Trace above to search MID / serial in Merchant App Records.'
+                                : `Try a Staff ID, name, branch code, grade, or page name for “${localSearch.trim()}”.`}
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {regionalSearchResults.staff.length > 0 && (
+                              <div className="py-1">
+                                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Staff ({regionalSearchResults.staff.length})
+                                </div>
+                                {regionalSearchResults.staff.map(({ s, branchLabel, gradeId, gradeName }) => (
+                                  <div
+                                    key={s.staffId}
+                                    className="w-full px-2 py-1.5 rounded-xl hover:bg-slate-50 flex items-center gap-2 transition group"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => triggerRegionalJump({ target: 'kpi_staff', query: s.staffId || s.name })}
+                                      className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+                                      title="Open in KPI Performance"
+                                    >
+                                      <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border bg-sky-50 text-sky-700 border-sky-200">
+                                        <Trophy className="w-3.5 h-3.5" />
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1.5">
+                                          {gradeId && (
+                                            <span className={`inline-flex items-center justify-center w-4 h-4 rounded text-[9.5px] font-bold shrink-0 ${GRADE_TONE[gradeId].badge}`} title={gradeName}>
+                                              {gradeId}
+                                            </span>
+                                          )}
+                                          <span className="text-xs font-bold text-zinc-900 group-hover:text-[#002F4A] truncate">
+                                            {s.name || s.staffId}
+                                          </span>
+                                          <span className="text-[10.5px] font-mono text-slate-500 shrink-0 tabular-nums">
+                                            {s.staffId}
+                                          </span>
+                                        </div>
+                                        <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                          {s.branchId ? `${s.branchId} · ` : ''}{branchLabel}{s.telegram ? ` · @${s.telegram}` : ''}
+                                        </div>
+                                      </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => triggerRegionalJump({ target: 'mv_staff', query: s.staffId || s.name })}
+                                      title="Open in Staff Directory"
+                                      className="px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-600 bg-slate-100 hover:bg-[#002F4A] hover:text-white transition cursor-pointer shrink-0"
+                                    >
+                                      Directory
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {regionalSearchResults.branches.length > 0 && (
+                              <div className="py-1">
+                                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Branches ({regionalSearchResults.branches.length})
+                                </div>
+                                {regionalSearchResults.branches.map((b) => (
+                                  <button
+                                    key={b.id}
+                                    type="button"
+                                    onClick={() => triggerRegionalJump({ target: 'kpi_branch', query: b.id, branchId: b.id })}
+                                    className="w-full px-3 py-2 text-left rounded-xl hover:bg-slate-50 flex items-center gap-2.5 transition cursor-pointer group"
+                                  >
+                                    <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border bg-emerald-50 text-emerald-700 border-emerald-200">
+                                      <Building2 className="w-3.5 h-3.5" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-xs font-bold text-zinc-900 group-hover:text-[#002F4A] truncate">
+                                        {b.id} — {b.name}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 truncate">
+                                        {b.staffCount} active staff · Open Branch KPI
+                                      </div>
+                                    </div>
+                                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-zinc-600 shrink-0 group-hover:translate-x-0.5 transition" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {regionalSearchResults.pages.length > 0 && (
+                              <div className="py-1">
+                                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  Pages ({regionalSearchResults.pages.length})
+                                </div>
+                                {regionalSearchResults.pages.map((p) => {
+                                  const Icon = p.icon;
+                                  return (
+                                    <button
+                                      key={`${p.id}:${p.subTab || ''}`}
+                                      type="button"
+                                      onClick={() => {
+                                        setIsSearchFocused(false);
+                                        setLocalSearch('');
+                                        onSelectTab(p.id, p.subTab);
+                                      }}
+                                      className="w-full px-3 py-2 text-left rounded-xl hover:bg-slate-50 flex items-center gap-2.5 transition cursor-pointer group"
+                                    >
+                                      <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border bg-slate-100 text-slate-700 border-slate-200">
+                                        <Icon className="w-3.5 h-3.5" />
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <div className="text-xs font-bold text-zinc-900 group-hover:text-[#002F4A] truncate">
+                                          {p.label}
+                                        </div>
+                                        <div className="text-[10px] text-slate-500 truncate">{p.hint}</div>
+                                      </div>
+                                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-zinc-600 shrink-0 group-hover:translate-x-0.5 transition" />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <div className="px-3 py-2 bg-slate-50/90 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">
+                          Press <kbd className="font-mono font-bold text-slate-600">Enter</kbd> to jump
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => triggerRegionalJump({ target: 'kpi_staff', query: localSearch.trim() })}
+                          className="font-bold text-[#002F4A] hover:underline cursor-pointer flex items-center gap-1"
+                        >
+                          <span>Search in KPI Performance</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                  <>
                   <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100 custom-scrollbar p-1.5">
                     {searchResults.devices.length === 0 && searchResults.branches.length === 0 ? (
                       <div className="py-8 px-4 text-center">
@@ -980,6 +1255,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       <ArrowRight className="w-3 h-3" />
                     </button>
                   </div>
+                  </>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>

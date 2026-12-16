@@ -63,7 +63,8 @@ export const StaffAccountsTab: React.FC<{
   currentEmpId?: string;
   /** (3 Dec 2026) every branch (Phnom Penh and Regional) for the Merchant Visit Staff list */
   allBranches?: Branch[];
-}> = ({ role, branches, triggerToast, onlineOperators = [], onStaffUpdated, currentEmpId, allBranches }) => {
+  quickJump?: { seq: number; target: 'kpi_staff' | 'kpi_branch' | 'mv_staff'; query: string; branchId?: string } | null;
+}> = ({ role, branches, triggerToast, onlineOperators = [], onStaffUpdated, currentEmpId, allBranches, quickJump }) => {
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
   const [list, setList] = useState<StaffAccount[] | null>(() => getCachedStaff());   // shown at once; the fresh list replaces it quietly
   const [locationMap, setLocationMap] = useState<Record<string, string>>(loadLocationMap);
@@ -786,6 +787,7 @@ export const StaffAccountsTab: React.FC<{
         branches={allBranches || branches}
         portalEmpIds={portalEmpIds}
         triggerToast={triggerToast}
+        quickJump={quickJump}
       />
     </div>
   );

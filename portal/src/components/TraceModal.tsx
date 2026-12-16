@@ -6,6 +6,7 @@ import { Device, HistoricalMerchantRecord, Requisition } from '../types';
 import { STAGE_META } from '../data/initialData';
 import { traceOnServer, FieldEvent, ServerAuditEntry } from '../services/supabaseService';
 import { CopyableRecordId } from './CopyableRecordId';
+import { IS_REGIONAL } from '../lib/edition';
 import {
   RightDrawerFrame,
   SIM_HEADER_CLS,
@@ -70,13 +71,17 @@ export const TraceModal: React.FC<Props> = ({ query, devices, history, requisiti
               </div>
               <div className="min-w-0">
                 <div className="text-base font-bold text-white truncate">Everything about &ldquo;{query.trim()}&rdquo;</div>
-                <div className="text-[11.5px] text-slate-300 truncate mt-0.5">Stock Inventory, Merchant History, Stock Requests, Merchant App &amp; Audit</div>
+                <div className="text-[11.5px] text-slate-300 truncate mt-0.5">
+                  {IS_REGIONAL ? 'Merchant App Records & Audit Trail' : 'Stock Inventory, Merchant History, Stock Requests, Merchant App & Audit'}
+                </div>
               </div>
             </div>
             <button type="button" onClick={onClose} className={SIM_CLOSE_BTN_CLS} aria-label="Close"><X className="w-4 h-4" /></button>
           </div>
         </div>
         <div className={SIM_BODY_CLS}>
+          {!IS_REGIONAL && (
+          <>
           <Section icon={<Cpu className="w-3.5 h-3.5 text-[#155484]" />} title="Stock Inventory (current status)" count={units.length}>
             {units.map((u) => (
               <div key={u.serial} className="rounded-lg border border-slate-100 p-2.5">
@@ -112,7 +117,9 @@ export const TraceModal: React.FC<Props> = ({ query, devices, history, requisiti
               </div>
             ))}
           </Section>
-          <Section icon={<Smartphone className="w-3.5 h-3.5 text-slate-600" />} title="Merchant App Review records" count={server?.events.length ?? 0}>
+          </>
+          )}
+          <Section icon={<Smartphone className="w-3.5 h-3.5 text-slate-600" />} title={IS_REGIONAL ? 'Merchant App Records' : 'Merchant App Review records'} count={server?.events.length ?? 0}>
             {server === null ? <span className="text-slate-400">Loading…</span> : server.events.map((e) => (
               <div key={e.id} className="rounded-lg border border-slate-100 p-2.5 khmer">
                 <div className="flex items-center justify-between gap-2"><div>{e.kind} · <span className="font-mono">{e.serial}</span> · {e.status}</div>{e.sourceRecordId && <CopyableRecordId id={e.sourceRecordId} />}</div>

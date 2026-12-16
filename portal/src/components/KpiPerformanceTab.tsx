@@ -1206,9 +1206,10 @@ interface Props {
   users?: User[];
   triggerToast: (msg: string) => void;
   onNavigateToSettings?: (subTab?: string) => void;
+  quickJump?: { seq: number; target: 'kpi_staff' | 'kpi_branch' | 'mv_staff'; query: string; branchId?: string } | null;
 }
 
-export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branches, users = [], triggerToast }) => {
+export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branches, users = [], triggerToast, quickJump }) => {
   const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
   const [period, setPeriod] = useState<KpiPeriod>('MONTH');
   const [customFrom, setCustomFrom] = useState<string>(() => todayPP());
@@ -1296,6 +1297,30 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [tableMode, setTableMode] = useState<'branch' | 'staff'>('staff');
   const [branchSubView, setBranchSubView] = useState<'summary' | 'monthly' | 'daily'>('summary');
   const [staffSubView, setStaffSubView] = useState<'summary' | 'monthly' | 'daily'>('summary');
+  const lastJumpSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!quickJump || quickJump.seq === lastJumpSeqRef.current) return;
+    if (quickJump.target !== 'kpi_staff' && quickJump.target !== 'kpi_branch') return;
+    lastJumpSeqRef.current = quickJump.seq;
+    if (quickJump.target === 'kpi_staff') {
+      setView('staff');
+      setTableMode('staff');
+      setStaffSubView('summary');
+      setBranchFilter('');
+      setQuery(quickJump.query);
+    } else {
+      setView('branches');
+      setTableMode('branch');
+      setBranchSubView('summary');
+      if (isAdmin && quickJump.branchId) {
+        setBranchFilter(quickJump.branchId);
+        setQuery('');
+      } else {
+        setBranchFilter('');
+        setQuery(quickJump.query);
+      }
+    }
+  }, [quickJump, isAdmin]);
   const [visitedDailyBranch, setVisitedDailyBranch] = useState(false);
   const [visitedDailyStaff, setVisitedDailyStaff] = useState(false);
   const [visitedMonthly, setVisitedMonthly] = useState(false);

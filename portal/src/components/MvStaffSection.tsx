@@ -59,7 +59,8 @@ export const MvStaffSection: React.FC<{
   branches: Branch[];
   portalEmpIds: Set<string>;
   triggerToast: (m: string) => void;
-}> = ({ isAdmin, isSuperAdmin = false, branches, portalEmpIds, triggerToast }) => {
+  quickJump?: { seq: number; target: 'kpi_staff' | 'kpi_branch' | 'mv_staff'; query: string; branchId?: string } | null;
+}> = ({ isAdmin, isSuperAdmin = false, branches, portalEmpIds, triggerToast, quickJump }) => {
   const data = useMvStaff();
   const [region, setRegion] = useState<RegionTab>('ALL');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('ALL');
@@ -88,6 +89,17 @@ export const MvStaffSection: React.FC<{
   const { levelOf, teamLeadOf, kpiErr, loadTeamLeads } = useKpiRoles(isAdmin, triggerToast);
   const [editing, setEditing] = useState<MvStaff | null>(null);
   const [q, setQ] = useState('');
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const lastJumpSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!quickJump || quickJump.target !== 'mv_staff' || quickJump.seq === lastJumpSeqRef.current) return;
+    lastJumpSeqRef.current = quickJump.seq;
+    setGradeFilter('ALL');
+    setQ(quickJump.query);
+    window.requestAnimationFrame(() => {
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [quickJump]);
   const [showRemoved, setShowRemoved] = useState(false);
   const [waiting, setWaiting] = useState<string | null>(null);         // requested_at we wait for
   const [err, setErr] = useState('');
@@ -290,7 +302,7 @@ export const MvStaffSection: React.FC<{
     ];
 
   return (
-    <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden" aria-label="Merchant Visit staff" data-mv-staff>
+    <section ref={sectionRef} className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden" aria-label="Merchant Visit staff" data-mv-staff>
       <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[14px] font-semibold text-slate-900 flex items-center gap-2">

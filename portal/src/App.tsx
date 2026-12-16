@@ -41,7 +41,7 @@ import { SaveGuard, throttled, watchNewVersion } from './utils/saveGuard';
 import { phoneFor } from './utils/privacy';
 import { formatBranchName } from './utils/format';
 import type { MerchantBindPayload } from './components/MerchantsCrmTab';
-import { Header, Sidebar } from './components/Header';
+import { Header, Sidebar, type RegionalQuickJump } from './components/Header';
 import { PipelineBar } from './components/PipelineBar';
 import { KpiCards } from './components/KpiCards';
 import { DashboardTab } from './components/DashboardTab';
@@ -1662,6 +1662,11 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   }, [activeTab]);
   const [branchFilter, setBranchFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [regionalJump, setRegionalJump] = useState<RegionalQuickJump | null>(null);
+  const handleRegionalJump = useCallback((jump: Omit<RegionalQuickJump, 'seq'>) => {
+    setRegionalJump((prev) => ({ ...jump, seq: (prev?.seq || 0) + 1 }));
+    handleSelectTab(jump.target === 'mv_staff' ? 'users' : 'kpi_performance');
+  }, [handleSelectTab]);
 
   // Modals
   // (18 Nov 2026) The unit open in the Manage drawer lives in workflowDrawer (not App state): a Manage click no longer
@@ -4995,6 +5000,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             onTrace={setTraceQuery}
+            onRegionalJump={handleRegionalJump}
             onlineOperators={onlineOperators}
           />
 
@@ -5362,6 +5368,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       onlineOperators={onlineOperators}
                       currentEmpId={profile?.emp_id}
                       allBranches={branches}
+                      quickJump={regionalJump}
                     />
                   )}
                   {(shownTab === 'users' || shownTab === 'iam') && !isSupabaseConfigured && (
@@ -5470,6 +5477,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                         if (subTab) setSettingsSubTab(subTab as SettingsSubTab);
                         setActiveTab('settings');
                       }}
+                      quickJump={regionalJump}
                     />
                   )}
                   {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
