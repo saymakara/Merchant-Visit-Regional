@@ -121,9 +121,16 @@ export const StaffAccountsTab: React.FC<{
 
   const branchNames = useMemo(() => {
     const m = new Map<string, string>();
-    branches.forEach((b) => m.set(b.id, b.name));
+    (allBranches || []).forEach((b) => {
+      if (b.id) m.set(String(b.id), b.name);
+      if (b.code) m.set(String(b.code), b.name);
+    });
+    branches.forEach((b) => {
+      if (b.id) m.set(String(b.id), b.name);
+      if (b.code) m.set(String(b.code), b.name);
+    });
     return m;
-  }, [branches]);
+  }, [branches, allBranches]);
   const branchName = useCallback((id: string) => branchNames.get(id) || 'Branch ' + id, [branchNames]);
   const getLocation = useCallback(
     (a: StaffAccount) => locationMap[a.empId] || a.location || 'Phnom Penh',

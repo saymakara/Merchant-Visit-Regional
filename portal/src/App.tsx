@@ -2186,13 +2186,47 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     [branches, users, ppScopedDevices, mvStaffList]
   );
 
-  // All connected branch codes (Phnom Penh + Regional from branches directory and live Merchant Visit staff)
+  // Canonical branch list for the Regional portal: every Regional branch in `branches` plus any branch code
+  // belonging to active Merchant Visit staff (e.g. 000 Head Office), excluding unused Phnom Penh setup copies.
+  // Used as the single source of truth for the footer count, Staff Directory, and Regional branch dropdowns.
+  const regionalBranches = useMemo<Branch[]>(() => {
+    if (!IS_REGIONAL) return branches;
+    const byId = new Map<string, Branch>();
+    const allById = new Map<string, Branch>();
+    branches.forEach((b) => {
+      const id = String(b.code || b.id || '').trim();
+      if (!id || id === 'UNASSIGNED') return;
+      allById.set(id, b);
+      if (b.region && !/phnom\s*penh/i.test(b.region)) {
+        byId.set(id, b);
+      }
+    });
+    (mvStaffList || []).forEach((m) => {
+      if (!m.active || !m.inSheet) return;
+      const id = String(m.branchId || '').trim();
+      if (!id || id === 'UNASSIGNED' || byId.has(id)) return;
+      const existing = allById.get(id);
+      if (existing) {
+        byId.set(id, existing);
+      } else {
+        const cleanName = String(m.branchText || '').replace(/^\s*\d+\s*[-–·]\s*/, '').trim() || `Branch ${id}`;
+        byId.set(id, { id, code: id, name: cleanName, region: 'Regional', staff: [] });
+      }
+    });
+    if (!byId.has('000') && allById.has('000')) {
+      byId.set('000', allById.get('000')!);
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      String(a.code || a.id).localeCompare(String(b.code || b.id), 'en', { numeric: true })
+    );
+  }, [branches, mvStaffList]);
+
+  // All connected branch codes (Regional: exact same canonical list as Staff Directory; Original: PP + Regional)
   const connectedBranchCount = useMemo(() => {
+    if (IS_REGIONAL) return regionalBranches.length || controlledBranches.length;
     const ids = new Set<string>();
     branches.forEach((b) => {
       const id = String(b.code || b.id || '').trim();
-      // Regional portal: the Phnom Penh branch list copied at setup is not counted (Head Office counts through its staff)
-      if (IS_REGIONAL && !(b.region && !/phnom\s*penh/i.test(b.region))) return;
       if (id && id !== 'UNASSIGNED') ids.add(id);
     });
     (mvStaffList || []).forEach((m) => {
@@ -2201,7 +2235,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
       if (id && id !== 'UNASSIGNED') ids.add(id);
     });
     return ids.size || controlledBranches.length;
-  }, [branches, mvStaffList, controlledBranches.length]);
+  }, [branches, mvStaffList, regionalBranches.length, controlledBranches.length]);
 
   // Branch Codes: the staff of each branch = Phnom Penh Merchant Visit Staff (accounts only when that list is not loaded)
   const ppBranchStaff = useMemo<User[]>(() => {
@@ -4933,7 +4967,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
           <Header
             appSettings={appSettings}
             role={role}
-            branches={branches}
+            branches={IS_REGIONAL ? regionalBranches : branches}
             activeAdminStaff={activeAdminStaff}
             activeBranchId={selectedBranch}
             onChangeBranchId={handleBranchChange}
@@ -5362,12 +5396,12 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                   {(shownTab === 'users' || shownTab === 'iam') && isSupabaseConfigured && (
                     <StaffAccountsTab
                       role={role}
-                      branches={phnomPenhBranches}
+                      branches={IS_REGIONAL ? regionalBranches : phnomPenhBranches}
                       triggerToast={triggerToast}
                       onStaffUpdated={reloadStaffAccounts}
                       onlineOperators={onlineOperators}
                       currentEmpId={profile?.emp_id}
-                      allBranches={branches}
+                      allBranches={IS_REGIONAL ? regionalBranches : branches}
                       quickJump={regionalJump}
                     />
                   )}
@@ -5462,7 +5496,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                   {shownTab === 'mobile_sync_khqr' && isSupabaseConfigured && (
                     <KhqrReviewTab
                       role={role}
-                      branches={branches}
+                      branches={IS_REGIONAL ? regionalBranches : branches}
                       triggerToast={triggerToast}
                     />
                   )}
@@ -5494,7 +5528,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                   {shownTab === 'mobile_sync_cc' && isSupabaseConfigured && (
                     <CreditCardReviewTab
                       role={role}
-                      branches={branches}
+                      branches={IS_REGIONAL ? regionalBranches : branches}
                       triggerToast={triggerToast}
                       onPendingChange={setCcPending}
                     />
@@ -5502,7 +5536,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                   {shownTab === 'mobile_sync_visit' && isSupabaseConfigured && (
                     <MerchantVisitTab
                       role={role}
-                      branches={branches}
+                      branches={IS_REGIONAL ? regionalBranches : branches}
                       triggerToast={triggerToast}
                     />
                   )}
