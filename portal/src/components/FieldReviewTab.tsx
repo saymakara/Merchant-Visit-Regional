@@ -386,7 +386,9 @@ export const FieldReviewTab: React.FC<Props> = ({
   );
   const [reviewedLoading, setReviewedLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [filter, setFilter] = useState<Filter>('PENDING');
+  // Regional portal has no approval step and hides the status tabs, so it must show all active recorded entries (including auto-approved ones like POS_INACTIVE)
+  const defaultFilter: Filter = IS_REGIONAL ? 'ALL' : 'PENDING';
+  const [filter, setFilter] = useState<Filter>(defaultFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(deviceType || 'ALL');
   const [recordTypeFilter, setRecordTypeFilter] = useState<RecordTypeFilter>('ALL');
   const [dateFrom, setDateFrom] = useState('');
@@ -776,6 +778,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     const len = dateScoped.length;
     for (let i = 0; i < len; i++) {
       const e = dateScoped[i];
+      if (IS_REGIONAL && (e.status === 'CANCELLED' || e.status === 'SUPERSEDED')) continue;
       if (filter !== 'ALL' && e.status !== filter) continue;
       if (typeFilter !== 'ALL' && devType(e) !== typeFilter) continue;
       c.ALL++;
@@ -792,6 +795,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     const len = dateScoped.length;
     for (let i = 0; i < len; i++) {
       const e = dateScoped[i];
+      if (IS_REGIONAL && (e.status === 'CANCELLED' || e.status === 'SUPERSEDED')) continue;
       if (filter !== 'ALL' && e.status !== filter) continue;
       if (!kindMatches(e, recordTypeFilter)) continue;
       if (e.deviceType === 'Sound Box') c.sb++;
@@ -807,6 +811,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     const len = dateScoped.length;
     for (let i = 0; i < len; i++) {
       const e = dateScoped[i];
+      if (IS_REGIONAL && (e.status === 'CANCELLED' || e.status === 'SUPERSEDED')) continue;
       if (filter !== 'ALL' && e.status !== filter) continue;
       if (!kindMatches(e, recordTypeFilter)) continue;
       if (typeFilter !== 'ALL' && devType(e) !== typeFilter) continue;
@@ -855,6 +860,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     const q = query.trim().toLowerCase();
     const list = all
       .filter(inScope)
+      .filter((e) => !IS_REGIONAL || (e.status !== 'CANCELLED' && e.status !== 'SUPERSEDED'))
       .filter((e) => {
         if (!hasDateFilter) return true;
         if (!e.receivedAt) return false;
@@ -1370,11 +1376,11 @@ export const FieldReviewTab: React.FC<Props> = ({
           </div>
           <ClearFiltersButton
             short
-            active={!!query || typeFilter !== (deviceType || 'ALL') || filter !== 'PENDING' || recordTypeFilter !== 'ALL' || hasDateFilter}
+            active={!!query || typeFilter !== (deviceType || 'ALL') || filter !== defaultFilter || recordTypeFilter !== 'ALL' || hasDateFilter}
             onClear={() => {
               setQuery('');
               setTypeFilter(deviceType || 'ALL');
-              setFilter('PENDING');
+              setFilter(defaultFilter);
               setRecordTypeFilter('ALL');
               setDateFrom('');
               setDateTo('');
@@ -1549,9 +1555,9 @@ export const FieldReviewTab: React.FC<Props> = ({
                   </button>
                 </div>
               ) : filter === 'PENDING' ? (
-                <span>{IS_REGIONAL ? 'No records in this view.' : 'Nothing is waiting for review in this view.'}</span>
+                <span>Nothing is waiting for review in this view.</span>
               ) : (
-                <span>No records match the current filters.</span>
+                <span>{IS_REGIONAL && !query && recordTypeFilter === 'ALL' && !hasDateFilter ? 'No records in this view.' : 'No records match the current filters.'}</span>
               )}
             </div>
           )}
