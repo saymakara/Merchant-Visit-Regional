@@ -569,6 +569,87 @@ end $$;
 revoke all on function public.perf_rows(jsonb) from public, anon, authenticated;
 grant execute on function public.perf_rows(jsonb) to service_role;
 
+-- 8 -- Merchant Visit app: the records of SEVERAL staff members in one call -------------------------------------------
+-- The two reads the app already uses (export, My Records) also take staff_ids (up to 200). Without staff_ids the answer is
+-- exactly as before. An empty staff_ids list returns nothing (never everybody).
+create or replace function public.mv_visit_rows(p jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  with ex as (
+    select array(select jsonb_array_elements_text(case when jsonb_typeof(p->'exclude') = 'array' then p->'exclude' else '[]'::jsonb end)) a,
+           case when jsonb_typeof(p->'staff_ids') = 'array'
+             then array(select btrim(s) from jsonb_array_elements_text(p->'staff_ids') s limit 200) end ids
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'record_id', v.record_id, 'submitted_at', v.submitted_at, 'staff_id', v.staff_id, 'staff_name', v.staff_name,
+           'branch', v.branch_text, 'answers', v.answers, 'photo_link', v.photo_link, 'photo_count', v.photo_count) order by v.submitted_at, v.id), '[]'::jsonb)
+    from (select x.* from public.mv_visits x, ex
+           where x.record_id like 'REG-%' and coalesce(x.activity, '') <> all (ex.a)
+             and x.submitted_at >= coalesce(nullif(p->>'from', '')::timestamptz, '-infinity')
+             and x.submitted_at <  coalesce(nullif(p->>'to', '')::timestamptz, 'infinity')
+             and (coalesce(p->>'staff_id', '') = '' or x.staff_id = btrim(p->>'staff_id'))
+             and (ex.ids is null or x.staff_id = any (ex.ids))
+           order by x.submitted_at, x.id
+           offset greatest(coalesce(nullif(p->>'offset', '')::int, 0), 0)
+           limit least(greatest(coalesce(nullif(p->>'limit', '')::int, 5000), 1), 5000)) v;
+$function$;
+revoke all on function public.mv_visit_rows(jsonb) from public, anon, authenticated;
+grant execute on function public.mv_visit_rows(jsonb) to service_role;
+
+create or replace function public.qr_export(p jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare v_lim integer := greatest(1, least(coalesce((p->>'limit')::int, 5000), 5000)); v_off integer := greatest(0, coalesce((p->>'offset')::int, 0));
+        v_br text[]; v_ids text[]; v_out jsonb;
+begin
+  if jsonb_typeof(p->'branches') = 'array' then
+    select array_agg(lower(btrim(x))) into v_br from jsonb_array_elements_text(p->'branches') x;
+  end if;
+  if jsonb_typeof(p->'staff_ids') = 'array' then
+    v_ids := array(select btrim(x) from jsonb_array_elements_text(p->'staff_ids') x limit 200);
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(t) order by t.submitted_at, t.id), '[]'::jsonb) into v_out from (
+    select q.id, q.record_id, q.submitted_at, q.captured_at, q.activity, q.merchant_name, q.merchant_name_kh, q.mid, q.qr_count,
+           q.location, q.khan, q.latitude, q.longitude, q.remark, q.photo_count, q.telegram_link, q.staff_id, q.staff_name, q.branch_text
+      from public.qr_installations q
+     where (p->>'from' is null or q.submitted_at >= (p->>'from')::timestamptz)
+       and (p->>'to' is null or q.submitted_at < (p->>'to')::timestamptz)
+       and (coalesce(p->>'staff_id', '') = '' or q.staff_id = p->>'staff_id')
+       and (v_ids is null or q.staff_id = any (v_ids))
+       and (v_br is null or lower(btrim(coalesce(q.branch_text, ''))) = any (v_br))
+     order by q.submitted_at, q.id
+     offset v_off limit v_lim) t;
+  return v_out;
+end $function$;
+revoke all on function public.qr_export(jsonb) from public, anon, authenticated;
+grant execute on function public.qr_export(jsonb) to service_role;
+
+-- Booth Event Results in the app: the Booth Event entries since "from" (at most the last 62 days)
+create or replace function public.mv_booth_rows(p jsonb)
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce(jsonb_agg(jsonb_build_object('record_id', x.record_id, 'submitted_at', x.submitted_at, 'staff_id', x.staff_id,
+           'staff_name', x.staff_name, 'branch', x.branch_text, 'location', x.location, 'khan', x.khan, 'answers', x.answers)
+           order by x.submitted_at, x.id), '[]'::jsonb)
+    from public.mv_visits x
+   where x.activity = 'Booth Event'
+     and x.submitted_at >= greatest(coalesce(nullif(p->>'from', '')::timestamptz, now() - interval '45 days'), now() - interval '62 days');
+$function$;
+revoke all on function public.mv_booth_rows(jsonb) from public, anon, authenticated;
+grant execute on function public.mv_booth_rows(jsonb) to service_role;
+
 notify pgrst, 'reload schema';
 
 commit;
