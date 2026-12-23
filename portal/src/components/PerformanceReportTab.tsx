@@ -1,6 +1,6 @@
 /**
  * (23 Dec 2026) Performance Report (OVERVIEW › Performance Report) — Admin and Super Admin only. The page of the Phnom Penh
- * portal, with a Supervisor filter (Regional teams follow the supervisor); the Team-Lead filter shows once Team-Leads are set up.
+ * portal; the Team-Lead filter shows once Team-Leads are set up (the Supervisor filter was removed on 23 Dec 2026).
  * Every field form, counted from the portal tables only (Merchant Visits, KHQR, POS / Sound Box, Credit Card, Booth / VIP /
  * CC Delivery): the same counts as the Merchant Visit app's Performance Report. Everything submitted counts (Pending,
  * Approved / Confirmed, Rejected); an older copy of an edited entry and entries deleted in the app do not.
@@ -54,15 +54,15 @@ const CACHE_MS = 2 * 60 * 1000;
 // (19 Dec 2026) kept while the portal is open (not only while this page is shown): coming back to the page shows the last
 // view at once; a result older than CACHE_MS is shown too and refreshed quietly in the background
 const perfCache = new Map<string, { at: number; r: PerfReport }>();
-type PerfLists = { branches: string[]; zoneLeads: string[]; supervisors: string[]; people: PerfPerson[] };
+type PerfLists = { branches: string[]; zoneLeads: string[]; people: PerfPerson[] };
 // (23 Dec 2026) the hours of an open report: read once per report, only when Peak Hour is chosen
 const hoursCache = new WeakMap<PerfReport, PerfHours>();
 const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`;
-const perfView: { chart: 'day' | 'hour';  periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; zoneLead: string; supervisor: string; staff: string; tab: TabId;
-  lists: PerfLists } = { chart: 'day', periodId: 'month', custom: null, branch: '', zoneLead: '', supervisor: '', staff: '', tab: 'product', lists: { branches: [], zoneLeads: [], supervisors: [], people: [] } };
-// the filters sent to the database: Supervisor, Team-Lead, branch and one staff member
-const perfArgs = (p: { from: string; to: string; pfrom: string; pto: string }, branch: string, zoneLead: string, supervisor: string, staff: string) =>
-  ({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch, zone_lead: zoneLead, supervisor, staff });
+const perfView: { chart: 'day' | 'hour';  periodId: PeriodId; custom: { from: string; to: string } | null; branch: string; zoneLead: string; staff: string; tab: TabId;
+  lists: PerfLists } = { chart: 'day', periodId: 'month', custom: null, branch: '', zoneLead: '', staff: '', tab: 'product', lists: { branches: [], zoneLeads: [], people: [] } };
+// the filters sent to the database: Team-Lead, branch and one staff member
+const perfArgs = (p: { from: string; to: string; pfrom: string; pto: string }, branch: string, zoneLead: string, staff: string) =>
+  ({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch, zone_lead: zoneLead, staff });
 const perfKey = (a: object) => JSON.stringify(a);
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
@@ -74,13 +74,12 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);
   const [zoneLead, setZoneLead] = useState(perfView.zoneLead);
-  const [supervisor, setSupervisor] = useState(perfView.supervisor);
   const [staff, setStaff] = useState(perfView.staff);
   const [tab, setTab] = useState<TabId>(perfView.tab);
   const [chartView, setChartView] = useState(perfView.chart);
   const [data, setData] = useState<PerfReport | null>(() => {
     const p = makePeriod(perfView.periodId, perfView.custom || { from: todayPP(), to: todayPP() });
-    return perfCache.get(perfKey(perfArgs(p, perfView.branch, perfView.zoneLead, perfView.supervisor, perfView.staff)))?.r ?? null;
+    return perfCache.get(perfKey(perfArgs(p, perfView.branch, perfView.zoneLead, perfView.staff)))?.r ?? null;
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -89,7 +88,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [boothQ, setBoothQ] = useState('');        // (20 Dec 2026) Booth Events: search booth, Tag, owner or staff
   const [boothDay, setBoothDay] = useState('');    // (20 Dec 2026) Booth Events: one date ('' = all dates)
   const [lists, setLists] = useState<PerfLists>(perfView.lists);
-  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, zoneLead, supervisor, staff, tab, lists, chart: chartView }); }, [periodId, custom, branch, zoneLead, supervisor, staff, tab, lists, chartView]);
+  useEffect(() => { Object.assign(perfView, { periodId, custom, branch, zoneLead, staff, tab, lists, chart: chartView }); }, [periodId, custom, branch, zoneLead, staff, tab, lists, chartView]);
 
   const period = useMemo(() => makePeriod(periodId, custom), [periodId, custom]);
 
@@ -98,13 +97,13 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const seq = useRef(0);
   const load = useCallback(async (fresh = false) => {
     if (!allowed) return;
-    const args = perfArgs(period, branch, zoneLead, supervisor, staff);
+    const args = perfArgs(period, branch, zoneLead, staff);
     const key = perfKey(args);
     const my = ++seq.current;
     const apply = (r: PerfReport) => {
       setData(r);
       // (the lists always hold everyone, whatever is chosen)
-      setLists({ branches: uniqueSorted(r.branches || []), zoneLeads: uniqueSorted(r.zone_leads || []), supervisors: uniqueSorted(r.supervisors || []),
+      setLists({ branches: uniqueSorted(r.branches || []), zoneLeads: uniqueSorted(r.zone_leads || []), 
         people: [...(r.people || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })) });
     };
     const hit = perfCache.get(key);
@@ -124,7 +123,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [allowed, period, branch, zoneLead, supervisor, staff]);
+  }, [allowed, period, branch, zoneLead, staff]);
   useEffect(() => { void load(); }, [load]);
 
   const totals = useMemo(() => {
@@ -153,11 +152,10 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       .sort((a, b) => perfTotal(b.cur) - perfTotal(a.cur) || a.name.localeCompare(b.name));
   }, [data, search]);
 
-  // The Staff drop-down: the people of the chosen Supervisor, Team-Lead and branch
+  // The Staff drop-down: the people of the chosen Team-Lead and branch
   const staffOptions = useMemo(() => lists.people.filter((p) =>
-    (!branch || branchKey(p.branch || '') === branchKey(branch)) && (!zoneLead || (p.zone_lead || '').toLowerCase() === zoneLead.toLowerCase())
-    && (!supervisor || (p.supervisor || '').toLowerCase() === supervisor.toLowerCase())),
-  [lists.people, branch, zoneLead, supervisor]);
+    (!branch || branchKey(p.branch || '') === branchKey(branch)) && (!zoneLead || (p.zone_lead || '').toLowerCase() === zoneLead.toLowerCase())),
+  [lists.people, branch, zoneLead]);
   const staffName = useMemo(() => lists.people.find((p) => p.id === staff)?.name || staff, [lists.people, staff]);
 
   const chart = useMemo(() => {
@@ -207,9 +205,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     return (data?.booths || []).filter((b) => (!boothDay || b.day === boothDay) && (!q ||
       [b.name, b.tag, b.owner, ...b.members.flatMap((m) => [m.name, m.id, m.branch])].some((v) => String(v || '').toLowerCase().includes(q))));
   }, [data, boothQ, boothDay]);
-  const branchPg = usePager(byBranch.length, [period.from, period.to, branch, zoneLead, supervisor, staff], tab);
-  const staffPg = usePager(staffRows.length, [period.from, period.to, branch, zoneLead, supervisor, staff, search], tab);
-  const boothPg = usePager(booths.length, [period.from, period.to, branch, zoneLead, supervisor, staff, boothQ, boothDay], tab);
+  const branchPg = usePager(byBranch.length, [period.from, period.to, branch, zoneLead, staff], tab);
+  const staffPg = usePager(staffRows.length, [period.from, period.to, branch, zoneLead, staff, search], tab);
+  const boothPg = usePager(booths.length, [period.from, period.to, branch, zoneLead, staff, boothQ, boothDay], tab);
   // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
   // Shade from the lowest normal working day (pale) to the highest day (strong blue).
   const [chartMin, chartMax] = useMemo(() => {
@@ -226,7 +224,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
 
   const exportExcel = () => {
     if (!data) return;
-    const scope = [supervisor && `Supervisor ${supervisor}`, zoneLead && `Team-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
+    const scope = [zoneLead && `Team-Lead ${zoneLead}`, branch && `Branch ${branch}`, staff && `Staff ${staffName} (${staff})`].filter(Boolean).join(' · ') || 'All branches';
     const head = (title: string, _n: number): XRow[] => [
       { s: 14, c: [DEPT] }, { s: 1, c: [title] },
       { s: 8, c: [`${rangeLong(period.from, period.to)} · compared with ${period.vs} · ${scope}`] }, { c: [] },
@@ -360,12 +358,6 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               </label>
             </div>
           )}
-          <label className="flex flex-col text-xs gap-1 min-w-[180px]">Supervisor
-            <select value={supervisor} onChange={(e) => { setSupervisor(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
-              <option value="">All supervisors</option>
-              {lists.supervisors.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
           {(lists.zoneLeads.length > 0 || zoneLead) && (
             <label className="flex flex-col text-xs gap-1 min-w-[180px]">Team-Lead
               <select value={zoneLead} onChange={(e) => { setZoneLead(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>

@@ -53,7 +53,7 @@ export interface PerfReport {
   people?: PerfPerson[];   // everyone in the report, for the Staff drop-down
 }
 
-export function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; zone_lead?: string; supervisor?: string; staff?: string }): Promise<PerfReport> {
+export function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; zone_lead?: string; staff?: string }): Promise<PerfReport> {
   return call<PerfReport>('perf_report', { p: args });
 }
 
