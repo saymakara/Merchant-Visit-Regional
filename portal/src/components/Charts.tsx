@@ -883,7 +883,7 @@ function traceMonotoneSpline(
 }
 
 /**
- * Lightweight Canvas smooth gradient-area spline + dashed Active Staff curve (Style 1 + Style 5).
+ * Lightweight Canvas smooth gradient-area spline of the daily volume (staff count: hover card only).
  * Renders without pulling heavy Recharts bundles onto sign-in views.
  */
 export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps> = React.memo(({
@@ -957,10 +957,8 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
   );
   const chartScales = useMemo(() => {
     const maxTasks = Math.max(4, ...items.map((d) => primarySeriesMeta.getVal(d)));
-    const maxStaff = Math.max(4, ...items.map((d) => d.activeStaff));
     return {
       taskScale: niceScale(maxTasks, 4),
-      staffScale: niceScale(maxStaff, 4),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataKey]);
@@ -1003,21 +1001,19 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
     const isLight = theme === 'light';
     const gridColor = isLight ? 'rgba(148, 163, 184, 0.18)' : 'rgba(255,255,255,0.08)';
     const axisColor = isLight ? '#64748b' : '#94a3b8';
-    const rightAxisColor = isLight ? '#475569' : '#94a3b8';
     const primaryStroke = primarySeriesMeta.color;
-    const staffStroke = isLight ? '#475569' : '#94a3b8';
     const dotFill = isLight ? '#ffffff' : '#0f172a';
     const chartFont = '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
 
     const padLeft = 38;
-    const padRight = 32;
+    const padRight = 14;
     const padTop = 26;
     const padBottom = 26;
     const plotW = Math.max(120, width - padLeft - padRight);
     const plotH = Math.max(80, height - padTop - padBottom);
     const baseY = padTop + plotH;
 
-    const { taskScale, staffScale } = chartScales;
+    const { taskScale } = chartScales;
 
     const count = Math.max(1, items.length);
     const groupW = plotW / count;
@@ -1110,7 +1106,7 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
       });
     }
 
-    // Horizontal dashed grid + Left/Right axes
+    // Horizontal dashed grid + left axis
     ctx.font = `600 10.5px ${chartFont}`;
     ctx.lineWidth = 1;
     for (let i = 0; i <= taskScale.steps; i++) {
@@ -1130,9 +1126,6 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
       ctx.fillStyle = axisColor;
       ctx.fillText(ls, Math.max(2, padLeft - 7 - ctx.measureText(ls).width), y + 3);
 
-      const rv = Math.round(ratio * staffScale.max);
-      ctx.fillStyle = rightAxisColor;
-      ctx.fillText(String(rv), width - padRight + 6, y + 3);
     }
 
     const xLabelFontPx = groupW >= 40 ? 10 : groupW >= 20 ? 9.5 : 9;
@@ -1251,40 +1244,7 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
       ctx.restore();
     }
 
-    // 2. Secondary Series: G04 Pewter Long Dash Active Staff Trendline (dotless when idle)
-    const staffPts = activeItems.map((item, idx) => ({
-      x: padLeft + idx * groupW + groupW / 2,
-      y: baseY - (item.activeStaff / staffScale.max) * plotH,
-      val: item.activeStaff,
-    }));
-
-    if (staffPts.length > 0 && staffPts.some((p) => p.val > 0)) {
-      ctx.save();
-      ctx.strokeStyle = staffStroke;
-      ctx.lineWidth = 1.85;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.setLineDash([10, 5]);
-      traceMonotoneSpline(ctx, staffPts, padTop, baseY);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 3. Data Nodes (Active Staff stays dotless at rest; shows a crisp node only on hover)
-    staffPts.forEach((pt, idx) => {
-      const isHov = hover?.idx === idx;
-      if (!isHov) return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = staffStroke;
-      ctx.fill();
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = dotFill;
-      ctx.stroke();
-      ctx.restore();
-    });
-
+    // 2. Data nodes
     primaryPts.forEach((pt, idx) => {
       const isHov = hover?.idx === idx;
       const isPeak = idx === peakIdx && peakTotal > 0;
@@ -1528,11 +1488,6 @@ export const CrossChannelVelocityChart: React.FC<CrossChannelVelocityChartProps>
             }`}
           >
             <span className="inline-flex items-center gap-1.5">
-              <span
-                className={`w-3.5 border-t-[2px] border-dashed inline-block ${
-                  isLight ? 'border-[#475569]' : 'border-slate-400'
-                }`}
-              />
               {hoverItem.isFuture && hoverTotal === 0 && hoverItem.activeStaff === 0
                 ? 'Upcoming day'
                 : `${fmt(hoverItem.activeStaff)} staff${hoverItem.activeBranches ? ` · ${hoverItem.activeBranches} branches` : ''}`}
