@@ -69,7 +69,7 @@ export const BranchLocationsTab: React.FC<Props> = ({ role, theme = 'light', tri
       (r) => { if (live) { setFar(r); setError(''); } },
       (e) => { if (live) { setFar(null); setError(e instanceof Error ? e.message : String(e)); } },
     ).finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
+    return () => { live = false; setLoading(false); };                 // leaving while it loads must not leave Refresh disabled
   }, [view, from, to, farTick]);
 
   const missing = useMemo(() => (list || []).filter((b) => b.lat === null).length, [list]);
