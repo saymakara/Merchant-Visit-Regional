@@ -396,6 +396,8 @@ interface KpiSeriesBundle {
 }
 
 const summaryCache = new Map<string, KpiDashboardData>();
+/** (23 Dec 2026) after a rule or a branch location is saved: the next read asks the server */
+export const clearKpiSummaryCache = (): void => summaryCache.clear();
 const SESSION_CACHE_PREFIX = 'kpi_summary_slice_v12_';   // (7 Dec 2026) v12: fixed exclusive p_to date boundary on custom ranges
 const SESSION_SERIES_PREFIX = 'kpi_series_cache_v10_';
 let latestSeries: KpiSeriesBundle | null = null;
@@ -494,6 +496,8 @@ export const DEFAULT_KPI_RULES: KpiPointRule[] = [
   { code: 'MV_BOOTH_EVENT_HALF_DAY', category: 'Merchant Visit', subCategory: 'Booth Event - Half Day', description: 'Merchant Visit app: Booth Event, half day', points: 0, unit: 'per booth', active: true, isSystem: true, sortOrder: 149, updatedBy: null, updatedAt: null },
   { code: 'MV_STANDBY_VIP_FULL_DAY', category: 'Merchant Visit', subCategory: 'Standby VIP - Full Day', description: 'Merchant Visit app: Standby VIP Merchant, full day', points: 0, unit: 'per standby', active: true, isSystem: true, sortOrder: 150, updatedBy: null, updatedAt: null },
   { code: 'MV_STANDBY_VIP_HALF_DAY', category: 'Merchant Visit', subCategory: 'Standby VIP - Half Day', description: 'Merchant Visit app: Standby VIP Merchant, half day', points: 0, unit: 'per standby', active: true, isSystem: true, sortOrder: 151, updatedBy: null, updatedAt: null },
+  { code: 'MV_ADD_DUAL_CCY', category: 'Merchant Visit', subCategory: 'Add Dual CCY', description: 'Merchant Visit app: Add Dual CCY', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 152, updatedBy: null, updatedAt: null },
+  { code: 'MV_QR_API_INSPECTION', category: 'Merchant Visit', subCategory: 'QR API Inspection', description: 'Merchant Visit app: QR API Inspection (also with a POS Terminal / SB Inspection)', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 153, updatedBy: null, updatedAt: null },
 ];
 
 export const DEFAULT_KPI_TARGETS: KpiTargets = {

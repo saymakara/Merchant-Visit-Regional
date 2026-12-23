@@ -1728,3 +1728,7 @@ tbody > tr {
   from { transform: translateY(10px) scale(0.97); }
   to { transform: none; }
 }
+
+/* (23 Dec 2026) Performance Report: loading line */
+@keyframes perfbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .animate-\[perfbar_1\.1s_ease-in-out_infinite\] { animation: none; } }

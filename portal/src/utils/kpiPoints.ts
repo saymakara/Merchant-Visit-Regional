@@ -20,6 +20,9 @@ export interface ComputedPoints {
   totalPoints: number;
 }
 
+/** (23 Dec 2026) distance bonus of a new installation (Settings -> Distance bonus): points only, the installation itself is the task */
+export const isDistanceBonusCode = (code: string): boolean => /^(KHQR|POS|SB)_FAR_BONUS$/.test(code);
+
 /** (27 Nov 2026) the KPI tasks of a Booth Event day (Full Day / Half Day) */
 export const isBoothEventCode = (code: string): boolean => /^MV_BOOTH_EVENT_/.test(code);
 
@@ -100,6 +103,11 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
         mvTasks += n;
         if (rule && (rule.active || rule.points > 0)) mvPoints += n * rule.points;
       }
+      continue;
+    }
+    if (isDistanceBonusCode(code)) {
+      const pts = rule ? n * rule.points : 0;
+      if (code.startsWith('KHQR_')) xKhqrPoints += pts; else if (code.startsWith('SB_')) xSbPoints += pts; else xPosPoints += pts;
       continue;
     }
     if (rule && rule.active) {

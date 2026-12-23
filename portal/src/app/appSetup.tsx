@@ -6,6 +6,7 @@ import { todayPP } from '../utils/time';
 import { newRecordId } from '../utils/ids';
 import type { SettingsSubTab } from '../components/SettingsTab';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { IS_REGIONAL } from '../lib/edition';
 import { fetchAuditLogs, StaffAccount } from '../services/supabaseService';
 
 
@@ -53,6 +54,7 @@ export function prefetchTabs(): void {
 }
 // Most-visited operational tabs first so background chunk warm-up hits them within ~150ms of Dashboard paint
 export const KpiPerformanceTab = lazyTab(() => import('../components/KpiPerformanceTab').then((m) => ({ default: m.KpiPerformanceTab })), ['kpi_performance']);
+export const PerformanceReportTab = lazyTab(() => import('../components/PerformanceReportTab').then((m) => ({ default: m.PerformanceReportTab })), ['performance_report']);
 export const BackOfficeKpiTab = lazyTab(() => import('../components/BackOfficeKpiTab').then((m) => ({ default: m.BackOfficeKpiTab })), ['back_office_kpi']);
 export const FieldReviewTab = lazyTab(() => import('../components/FieldReviewTab').then((m) => ({ default: m.FieldReviewTab })), ['mobile_sync', 'mobile_sync_sb']);
 export const KhqrReviewTab = lazyTab(() => import('../components/KhqrReviewTab').then((m) => ({ default: m.KhqrReviewTab })), ['mobile_sync_khqr']);
@@ -63,7 +65,8 @@ export const SimCardTab = lazyTab(() => import('../components/SimCardTab').then(
 export const RequisitionsTab = lazyTab(() => import('../components/RequisitionsTab').then((m) => ({ default: m.RequisitionsTab })), ['requisitions']);
 export const MerchantsCrmTab = lazyTab(() => import('../components/MerchantsCrmTab').then((m) => ({ default: m.MerchantsCrmTab })), ['merchants']);
 export const MerchantHistoryTab = lazyTab(() => import('../components/MerchantHistoryTab').then((m) => ({ default: m.MerchantHistoryTab })), ['merchant_history']);
-export const BranchesTab = lazyTab(() => import('../components/BranchesTab').then((m) => ({ default: m.BranchesTab })), ['branches']);
+export const BranchLocationsTab = lazyTab(() => import('../components/BranchLocationsTab').then((m) => ({ default: m.BranchLocationsTab })), IS_REGIONAL ? ['branches'] : []);
+export const BranchesTab = lazyTab(() => import('../components/BranchesTab').then((m) => ({ default: m.BranchesTab })), IS_REGIONAL ? [] : ['branches']);
 export const StaffAccountsTab = lazyTab(() => import('../components/StaffAccountsTab').then((m) => ({ default: m.StaffAccountsTab })), ['users']);
 export const AuditLogTab = lazyTab(() => import('../components/AuditLogTab').then((m) => ({ default: m.AuditLogTab })), ['audit_log']);
 export const PushConfiguringTab = lazyTab(() => import('../components/PushConfiguringTab').then((m) => ({ default: m.PushConfiguringTab })), ['push_configuring']);
@@ -122,6 +125,7 @@ export const VALID_TABS = new Set([
   'mobile_sync_cc',
   'mobile_sync_visit',
   'kpi_performance',
+  'performance_report',
   'back_office_kpi',
   'inventory',
   'inventory_pos',
@@ -140,6 +144,7 @@ export const VALID_TABS = new Set([
 export const HIDE_STAGE_HEADER_TABS = new Set([
   'dashboard',
   'kpi_performance',
+  'performance_report',
   'back_office_kpi',
   'mobile_sync',       // (5 Nov 2026) POS / Sound Box review: own header with the phone app figures, like KHQR
   'mobile_sync_sb',

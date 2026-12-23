@@ -28,7 +28,7 @@ import { IS_REGIONAL } from '../lib/edition';
 /** (10 Dec 2026) the Regional portal has Regional staff only: no branch is a Phnom Penh branch there (no region split) */
 const isPhnomPenhBranch = (b: Pick<Branch, 'id' | 'code' | 'name' | 'region'>): boolean => !IS_REGIONAL && isPhnomPenhBranchRaw(b);
 import { useMvStaff, mvStaffRegionMap } from '../services/mvStaffService';
-import { computeKpiPointsByRegion, addRawCounts, subtractRawCounts } from '../utils/kpiPoints';
+import { computeKpiPointsByRegion, addRawCounts, subtractRawCounts, isDistanceBonusCode } from '../utils/kpiPoints';
 import {
   KpiCategory, KpiPeriod, KPI_PERIOD_LABEL, kpiPeriodRange, kpiCustomRange, ppYmdOf, KpiPointRule, KpiDashboardData,
   KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary, prefetchKpi,
@@ -107,7 +107,7 @@ const CAT_COLORS: Record<KpiViewCategory, { hex: string; badge: string; bar: str
 };
 
 const isPointsOnlyBonusRule = (code: string): boolean =>
-  code === 'KHQR_PRINT_LAMINATE' || code === 'KHQR_MATERIAL';
+  code === 'KHQR_PRINT_LAMINATE' || code === 'KHQR_MATERIAL' || isDistanceBonusCode(code);
 
 const subCatTaskVolume = (sc: { code: string; count: number }): number =>
   isPointsOnlyBonusRule(sc.code) ? 0 : sc.count;

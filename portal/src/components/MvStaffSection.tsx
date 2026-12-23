@@ -269,7 +269,7 @@ export const MvStaffSection: React.FC<{
           : gradeName(ownGrade);
       const tl = teamLeadOf(s.staffId);
       const tlLabel = tl ? `${tl.branchIds.join(', ')}${tl.memberIds.length ? ` (+${tl.memberIds.length} staff)` : ''}${tl.active ? '' : ' [Off]'}` : '';
-      const access = [s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff';
+      const access = [s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : '', s.branchReport ? 'Branch report' : ''].filter(Boolean).join(' · ') || 'Staff';
       const portal = portalEmpIds.has(s.staffId.toLowerCase()) ? 'Yes' : 'No';
       const status = !s.inSheet ? 'Removed' : s.active ? 'Active' : 'Inactive';
       return [
@@ -579,7 +579,7 @@ export const MvStaffSection: React.FC<{
                     <KpiRoleBadges level={levelOf(s.staffId)} teamLead={teamLeadOf(s.staffId)} />
                     {isAdmin && s.inSheet && (
                       <button type="button" onClick={() => setEditing(s)} data-mv-kpi-edit={s.staffId}
-                        title={`Edit the KPI role and Telegram handle of ${s.name || s.staffId}`} aria-label={`Edit KPI role of ${s.name || s.staffId}`}
+                        title={`Edit the KPI role, Telegram handle and Branch report of ${s.name || s.staffId}`} aria-label={`Edit KPI role of ${s.name || s.staffId}`}
                         className="p-1 rounded-md text-slate-400 hover:text-[#002F4A] hover:bg-slate-100 cursor-pointer">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -587,7 +587,15 @@ export const MvStaffSection: React.FC<{
                   </span>
                 </td>
                 <td className="px-3 py-2 text-[11.5px] text-slate-600">
-                  {[s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff'}
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <span>{[s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff'}</span>
+                    {s.branchReport && (
+                      <span title="Can export the Performance Report of the whole branch in the Merchant Visit app" data-mv-branch-report={s.staffId}
+                        className="px-1.5 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 text-[10.5px] font-semibold whitespace-nowrap">
+                        Branch report
+                      </span>
+                    )}
+                  </span>
                 </td>
                 <td className="px-3 py-2 text-[11.5px]">
                   {portalEmpIds.has(s.staffId.toLowerCase())
