@@ -205,7 +205,7 @@ export const MvStaffSection: React.FC<{
         if (!isRegionalMv(s) || gradeIdOf(s) !== gradeFilter) return false;
       }
       if (!qq) return true;
-      const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? ' team lead' : '');
+      const kpiRole = KPI_LEVEL_LABEL[levelOf(s.staffId)] + (teamLeadOf(s.staffId) ? (IS_REGIONAL ? ' regional report' : ' team lead') : '');
       const ownG = gradeIdOf(s);
       const gradeTxt = gradesOn && isRegionalMv(s)
         ? (ownG === 'NONE' ? `default ${gradeName(grades?.defaultGrade || 'A')}` : `${ownG} ${gradeName(ownG)}`)
@@ -290,7 +290,7 @@ export const MvStaffSection: React.FC<{
     const headers = [
       'No.', 'Staff ID', 'Name', 'Telegram', 'Branch ID', 'Branch', ...(IS_REGIONAL ? [] : ['Region']),
       ...(gradesOn ? ['KPI Grade'] : []),
-      'KPI Role', 'Team Lead', 'Access', 'Portal Sign-In', 'Status',
+      'KPI Role', IS_REGIONAL ? 'Regional Report (branches)' : 'Team Lead', 'Access', 'Portal Sign-In', 'Status',
     ];
     const rows = sorted.map((s, idx) => {
       const branchLabel = branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '';

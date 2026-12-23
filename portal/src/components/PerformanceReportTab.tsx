@@ -24,6 +24,7 @@ import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId
 import { todayPP } from '../utils/time';
 import { usePager } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
+import { IS_REGIONAL } from '../lib/edition';
 
 type TabId = 'product' | 'branch' | 'staff' | 'booth';
 const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
@@ -358,7 +359,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               </label>
             </div>
           )}
-          {(lists.zoneLeads.length > 0 || zoneLead) && (
+          {!IS_REGIONAL && (lists.zoneLeads.length > 0 || zoneLead) && (
             <label className="flex flex-col text-xs gap-1 min-w-[180px]">Team-Lead
               <select value={zoneLead} onChange={(e) => { setZoneLead(e.target.value); setStaff(''); }} className={`${inset} rounded-lg px-2.5 py-2 text-sm`}>
                 <option value="">All Team-Leads</option>

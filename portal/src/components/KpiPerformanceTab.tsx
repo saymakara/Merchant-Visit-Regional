@@ -1461,6 +1461,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [teamLeadSet, setTeamLeadSet] = useState<Set<string>>(() => new Set());
   const [teamLeads, setTeamLeads] = useState<KpiTeamLead[]>([]);
   useEffect(() => {
+    if (IS_REGIONAL) return;   // (23 Dec 2026) no Team / Zone leads in Regional: the same record is the Regional Report permission
     let alive = true, denied = false, timer = 0;
     const loadTls = async () => {
       if (denied) return;
