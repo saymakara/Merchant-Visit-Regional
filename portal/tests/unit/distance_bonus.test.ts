@@ -1,6 +1,6 @@
 // (23 Dec 2026) KPI distance bonus: extra points, never an extra task. Run: npx tsx tests/unit/distance_bonus.test.ts
 import { computeKpiPoints } from '../../src/utils/kpiPoints';
-import { countFrom, parseLatLng, typedNumber } from '../../src/utils/distance';
+import { countFrom, kmBetween, parseLatLng, recordKm, typedNumber } from '../../src/utils/distance';
 import type { KpiPointRule, KpiRawCounts } from '../../src/services/kpiService';
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -19,5 +19,10 @@ ok(['', '0', '501', '12.555', 'abc', '-5', '1e3', '12.'].every((x) => typedNumbe
 ok(countFrom({ '19': 4, '20': 3, '35': 1, none: 9 }, 20) === 4 && countFrom({ '19': 4, '20': 3, '35': 1 }, 19.5) === 4, 'would qualify');
 ok(JSON.stringify(parseLatLng('11.4772, 104.9420')) === '{"lat":"11.4772","lng":"104.9420"}' && parseLatLng('11.4772') === null
   && parseLatLng('https://www.google.com/maps/place/X/@11.1,104.1,17z/data=!3d11.5!4d104.9')?.lat === '11.5', 'both numbers pasted, or a map link');
+const ref = { branches: { '402': [11.5, 104.9] as [number, number] }, min_km: { KHQR_FAR_BONUS: 20 } };
+ok(kmBetween(11.5, 104.9, 11.68, 104.9) === 20.02 && kmBetween(11.5, 104.9, 11.5, 104.9) === 0, 'km: same as the database formula');
+ok(recordKm(ref, { branchId: '402', latitude: 11.68, longitude: 104.9 }) === 20.02 && recordKm(ref, { branchId: null, branchText: '402-Any Branch', latitude: 11.68, longitude: 104.9 }) === 20.02, 'km of a record, also by the code in the branch name');
+ok(recordKm(ref, { branchId: '999', latitude: 11.6, longitude: 104.9 }) === null && recordKm(ref, { branchId: '402', latitude: null, longitude: null }) === null
+  && recordKm(ref, { branchId: '402', latitude: 0, longitude: 0 }) === null && recordKm(null, { branchId: '402', latitude: 11.6, longitude: 104.9 }) === null, 'no location: no distance');
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log('ALL PASSED');

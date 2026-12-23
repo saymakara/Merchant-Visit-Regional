@@ -40,6 +40,8 @@ import {
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope, PHNOM_PENH_BRANCH_CODES, PHNOM_PENH_NAME_REGEX, REGIONAL_KEYWORD_REGEX } from '../utils/fieldScope';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
+import { fetchDistanceRef } from '../services/branchDistanceService';
+import { recordKm, type DistanceRef } from '../utils/distance';
 
 /**
  * Phone App Review → KHQR (28 Oct 2026).
@@ -50,8 +52,10 @@ import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
  */
 
 const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
-const GRID =
-  'grid items-center gap-x-3.5 grid-cols-[64px_142px_118px_minmax(175px,1.25fr)_148px_minmax(88px,112px)_44px_minmax(148px,1fr)_minmax(130px,0.9fr)_18px]';
+// (23 Dec 2026) Regional: one more column, Distance from branch
+const GRID = IS_REGIONAL
+  ? 'grid items-center gap-x-2.5 grid-cols-[60px_134px_110px_minmax(130px,1.25fr)_142px_minmax(48px,104px)_36px_minmax(138px,1fr)_minmax(84px,0.7fr)_100px_16px]'
+  : 'grid items-center gap-x-3.5 grid-cols-[64px_142px_118px_minmax(175px,1.25fr)_148px_minmax(88px,112px)_44px_minmax(148px,1fr)_minmax(130px,0.9fr)_18px]';
 const LGRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(130px,1fr)_minmax(100px,0.8fr)_108px_128px_minmax(140px,1fr)_32px_164px]';
 const SMGRID = 'grid items-center gap-x-2.5 grid-cols-[60px_88px_134px_minmax(140px,0.85fr)_48px_minmax(170px,1.1fr)_56px_minmax(280px,2.2fr)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
@@ -124,6 +128,16 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     setTimeout(() => entriesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   const [logKey, setLogKey] = useState(0);                            // reloads the failed attempts log
+  // (23 Dec 2026) Regional: branch locations + the distance typed in Settings, read once; again when one of them changes
+  const [distRef, setDistRef] = useState<DistanceRef | null>(null);
+  useEffect(() => {
+    if (!IS_REGIONAL) return;
+    let live = true;
+    const read = (fresh: boolean) => { void fetchDistanceRef(fresh).then((r) => { if (live && r) setDistRef(r); }); };
+    read(false);
+    const off = onPortalSync(['branches', 'kpi'], () => read(true));
+    return () => { live = false; off(); };
+  }, []);
 
   const range = useMemo(() => reviewDateIsoRange(dateFrom, dateTo), [dateFrom, dateTo]);
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
@@ -140,10 +154,13 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     if (view === 'entries') {
       const rows = await collectAll((pg1) => fetchQrEntriesPage({ ...filters, page: pg1, pageSize: 1000 }));
       if (!rows.length) return 0;
+      const ref = IS_REGIONAL ? await fetchDistanceRef() : null, min = ref?.min_km.KHQR_FAR_BONUS;
       downloadCsv(`KHQR_Entries_${tag}`, ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'Merchant Name (Khmer)', 'MID', 'QR Expected', 'QR Scanned',
-        'Failed Attempts', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan', 'Latitude', 'Longitude', 'Photos', 'Remark', 'Telegram', 'Market Coverage Tag'],
+        'Failed Attempts', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan', 'Latitude', 'Longitude', 'Photos', 'Remark', 'Telegram', 'Market Coverage Tag',
+        ...(IS_REGIONAL ? ['Distance from Branch (KM)', min ? `${min} KM or More` : 'Far from Branch'] : [])],
         rows.map((e) => [e.recordId, csvTime(e.submittedAt), QR_ACTIVITY_LABEL[e.activity] || e.activity, e.merchantName, e.merchantNameKh, e.mid, e.qrExpected,
-          e.qrCount, e.failedAttempts, e.staffId, e.staffName, e.branchText, e.branchId, e.location, e.khan, e.latitude, e.longitude, e.photoCount, e.remark, e.telegramLink ? 'Sent' : 'Waiting for confirmation', e.tag]));
+          e.qrCount, e.failedAttempts, e.staffId, e.staffName, e.branchText, e.branchId, e.location, e.khan, e.latitude, e.longitude, e.photoCount, e.remark, e.telegramLink ? 'Sent' : 'Waiting for confirmation', e.tag,
+          ...(IS_REGIONAL ? ((km) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, e)) : [])]));
       return rows.length;
     }
     if (view === 'failed' || view === 'wrong') {
@@ -613,7 +630,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
         }} />
       {/* Entries */}
       <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="KHQR entries">
-        <div className="min-w-[1160px]">
+        <div className={IS_REGIONAL ? 'min-w-[1126px]' : 'min-w-[1160px]'}>
           <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
             {(() => {
               const headerItems = isSuper && (rows || []).length > 0 ? (rows || []).map((x) => ({ id: x.id, rec: x.recordId })) : [];
@@ -637,6 +654,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
             <span className="text-center">QR</span>
             <span>Staff / Branch</span>
             <span>Location</span>
+            {IS_REGIONAL && <span className="text-center leading-tight" title="Straight line from the branch to the merchant location">Distance from branch</span>}
             <span />
           </div>
 
@@ -659,7 +677,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
 
           <div data-page-content className={`divide-y divide-slate-200/90 silk-rows table-quiet-body ${(loading && rows) || query !== deferredQuery ? 'is-loading' : ''}`}>
             {(rows || []).slice(0, pg.drawEnd - pg.start).map((e, i) => (
-              <QrRow key={e.id} e={e} no={pg.start + i + 1} open={open === e.id} onToggle={() => setOpen((o) => (o === e.id ? null : e.id))}
+              <QrRow key={e.id} e={e} distRef={distRef} no={pg.start + i + 1} open={open === e.id} onToggle={() => setOpen((o) => (o === e.id ? null : e.id))}
                 checked={pick.sel.has(e.id)} onCheck={isSuper ? () => pick.toggle(e.id, e.recordId) : undefined} onEdit={isAdmin ? () => setEditing(e) : undefined} />
             ))}
           </div>
@@ -998,9 +1016,11 @@ export function qrEditFields(e: QrEntry): EditField[] {
   ];
 }
 
-const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onEdit }: {
-  e: QrEntry; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
+const QrRow = memo(function QrRow({ e, distRef, no, open, onToggle, checked, onCheck, onEdit }: {
+  e: QrEntry; distRef: DistanceRef | null; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
+  const km = IS_REGIONAL ? recordKm(distRef, e) : null, min = distRef?.min_km.KHQR_FAR_BONUS;
+  const far = km !== null && !!min && km >= min;
   const mapUrl = e.latitude !== null && e.longitude !== null ? `https://www.google.com/maps?q=${e.latitude},${e.longitude}` : '';
   const place = [e.location, e.khan].filter(Boolean).join(' · ');
   return (
@@ -1042,6 +1062,14 @@ const QrRow = memo(function QrRow({ e, no, open, onToggle, checked, onCheck, onE
           <span className="block text-[11px] text-slate-500 truncate">{e.branchText || e.branchId || '—'}</span>
         </span>
         <span className="truncate" title={place}>{place || '—'}</span>
+        {IS_REGIONAL && (
+          <span className="text-center tabular-nums whitespace-nowrap" data-km={km ?? ''} data-far={far || undefined}
+            title={km === null ? 'The branch or the merchant has no location' : `${km} km in a straight line from the branch${far ? ` · ${min} km or more (Settings → Distance bonus)` : ''}`}>
+            {km === null ? <span className="text-slate-300">—</span> : (
+              <span className={far ? 'inline-block px-2 py-0.5 rounded-full border border-[#155484]/30 bg-sky-50 text-[#155484] font-semibold' : ''}>{km.toFixed(1)} km</span>
+            )}
+          </span>
+        )}
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </div>
 

@@ -5,6 +5,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { emitPortalSync } from '../utils/portalSync';
 import { clearKpiSummaryCache } from './kpiService';
+import type { DistanceRef } from '../utils/distance';
 
 const NOT_READY = 'The database part is not installed yet. Please run 20261223_03_branch_locations_distance_bonus.sql in Supabase.';
 async function call<T>(fn: string, args?: { p: object }): Promise<T> {
@@ -43,4 +44,11 @@ export async function saveDistanceSettings(startOn: string, rules: { code: Dista
   clearKpiSummaryCache();
   emitPortalSync(['kpi'], { broadcast: true });
   return r;
+}
+
+/** Branch locations + the typed distances for the lists (20261223_08). Kept until a branch or a KPI setting changes. */
+let refOnce: Promise<DistanceRef | null> | null = null;
+export function fetchDistanceRef(fresh = false): Promise<DistanceRef | null> {
+  if (fresh || !refOnce) refOnce = call<DistanceRef>('branch_distance_ref').catch(() => { refOnce = null; return null; });
+  return refOnce;
 }
