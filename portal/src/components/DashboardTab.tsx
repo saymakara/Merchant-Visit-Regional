@@ -4406,13 +4406,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               {fmtNum(branchLeaders?.activeCount ?? 0)} active
             </span>
           </div>
-          <div className="px-5 pb-2 flex flex-wrap gap-x-3 gap-y-1" aria-hidden="true">
-            {([['khqr', 'KHQR'], ['sb', 'Sound Box'], ['pos', 'POS'], ['mv', 'Visit'], ['cc', 'Credit Card']] as const).map(([k, l]) => (
-              <span key={k} className={`inline-flex items-center gap-1 text-[10.5px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                <span className="w-2 h-2 rounded-full" style={{ background: CHANNEL_COLORS[k] }} />{l}
-              </span>
-            ))}
-          </div>
           <div className="flex-1 px-5 pb-4 flex flex-col">
             {kpiPending ? (
               <div className="flex-1 flex flex-col gap-3 pt-2" aria-busy="true">
@@ -4428,24 +4421,20 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <ol className="flex flex-col gap-2.5 pt-1" aria-label="Top branches by tasks">
                 {branchLeaders.rows.map((b, i) => {
                   const max = branchLeaders.rows[0].total || 1;
-                  const seg = (n: number, color: string, label: string) =>
-                    n > 0 ? <span key={label} title={`${label}: ${fmtNum(n)}`} className="h-full" style={{ width: `${(n / max) * 100}%`, background: color }} /> : null;
+                  // (23 Dec 2026) one bar per branch; the channel figures show when the pointer is on the row
+                  const detail = ([['KHQR', b.khqr], ['POS Terminal', b.pos], ['Sound Box', b.sb], ['Merchant Visit', b.mv], ['Credit Card', b.cc], ['Other', b.other]] as const)
+                    .filter(([, n]) => n > 0).map(([l, n]) => `${l}: ${fmtNum(n)}`).join(' · ');
                   return (
-                    <li key={b.id} className="flex flex-col gap-1">
-                      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
-                        <span className={`truncate font-medium ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
-                          <span className={`inline-block w-5 tabular-nums ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>{i + 1}</span>
-                          {b.name}
-                        </span>
-                        <span className={`shrink-0 tabular-nums font-semibold ${isLight ? 'text-slate-900' : 'text-white'}`}>{fmtNum(b.total)}</span>
-                      </div>
-                      <div className={`h-2 rounded-full overflow-hidden flex ${isLight ? 'bg-slate-100' : 'bg-white/5'}`}>
-                        {seg(b.khqr, CHANNEL_COLORS.khqr, 'KHQR')}
-                        {seg(b.sb, CHANNEL_COLORS.sb, 'Sound Box')}
-                        {seg(b.pos, CHANNEL_COLORS.pos, 'POS Terminal')}
-                        {seg(b.mv, CHANNEL_COLORS.mv, 'Merchant Visit')}
-                        {seg(b.cc, CHANNEL_COLORS.cc, 'Credit Card')}
-                        {seg(b.other, '#94a3b8', 'Other')}
+                    <li key={b.id} title={detail} className="flex gap-2.5">
+                      <span className={`w-5 shrink-0 text-center text-[12px] leading-[19px] tabular-nums ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>{i + 1}</span>
+                      <div className="flex-1 min-w-0 flex flex-col gap-1">
+                        <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                          <span className={`truncate font-medium ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>{b.name}</span>
+                          <span className={`shrink-0 tabular-nums font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>{fmtNum(b.total)}</span>
+                        </div>
+                        <div className={`h-1.5 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-white/5'}`}>
+                          <div className="h-full rounded-full bg-[#1e6091]" style={{ width: `${(b.total / max) * 100}%` }} />
+                        </div>
                       </div>
                     </li>
                   );
