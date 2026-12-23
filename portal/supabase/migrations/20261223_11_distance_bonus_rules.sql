@@ -214,7 +214,7 @@ begin
   return (
     with a as materialized (
       select k.code as rule_code, x.*, k.min_km, (x.ts at time zone 'Asia/Phnom_Penh')::date as d, r.active, k.start_on, coalesce(r.points_regional, r.points) as pts
-        from app.install_distances(v_from::timestamp at time zone 'Asia/Phnom_Penh', (v_to + 1)::timestamp at time zone 'Asia/Phnom_Penh') x
+        from app.record_distances(v_from::timestamp at time zone 'Asia/Phnom_Penh', (v_to + 1)::timestamp at time zone 'Asia/Phnom_Penh', (select array_agg(q.base_code) from public.kpi_distance_rules q)) x
         join public.kpi_distance_rules k on k.base_code = x.code join public.kpi_point_rules r on r.code = k.code
     ), far as (select * from a where a.km >= a.min_km order by a.ts desc limit 3000)
     select jsonb_build_object('from', v_from, 'to', v_to,
