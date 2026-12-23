@@ -361,8 +361,9 @@ export const FieldReviewTab: React.FC<Props> = ({
   // (4 Nov 2026) Admins select waiting records to approve / reject; a Super Admin can also select rejected, withdrawn and
   // replaced records to delete them for good. Approved records are never selectable (they changed the stock).
   // (10 Dec 2026) Regional portal: no approval step - only a Super Admin selects, to delete
+  // (23 Dec 2026) and every record can be selected: the approved ones there are approved by the system and never change the stock
   const selectable = useCallback(
-    (e: FieldEvent) => (!IS_REGIONAL && isAdmin && e.status === 'PENDING') || (isSuper && e.status !== 'APPROVED'),
+    (e: FieldEvent) => (!IS_REGIONAL && isAdmin && e.status === 'PENDING') || (isSuper && (IS_REGIONAL || e.status !== 'APPROVED')),
     [isAdmin, isSuper]
   );
   const [delOpen, setDelOpen] = useState(false);
@@ -894,7 +895,7 @@ export const FieldReviewTab: React.FC<Props> = ({
   const allSelected = shownPending.length > 0 && selectedAll.length === shownPending.length;
 
   const runDelete = async (reason: string) => {
-    const list = selectedAll.filter((e) => e.status !== 'APPROVED');
+    const list = selectedAll.filter((e) => IS_REGIONAL || e.status !== 'APPROVED');
     if (!list.length) return;
     setDelBusy(true);
     try {
