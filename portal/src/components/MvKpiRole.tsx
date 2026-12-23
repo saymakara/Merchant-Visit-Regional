@@ -32,6 +32,8 @@ export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   MANAGEMENT: 'bg-slate-100 text-slate-700 border-slate-300/90',
 };
 export const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, REGIONAL_SUPPORT: 2, SPECIAL_SHIFT: 3, BRANCH_STAFF: 4 };
+/** (23 Dec 2026) Regional: no Team lead / Zone lead. The same record is the Regional Report: the branches a staff member may export in the app */
+const TL_NAME = IS_REGIONAL ? 'Regional Report' : 'Team lead';
 const idKey = (x: string) => String(x || '').trim().toLowerCase();
 const splitIds = (s: string) => s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 const sameList = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join(',') === [...y].sort().join(',');
@@ -81,9 +83,9 @@ export const KpiRoleBadges: React.FC<{ level: StaffKpiLevel; teamLead?: KpiTeamL
       {KPI_LEVEL_LABEL[level]}
     </span>
     {teamLead && (
-      <span title={`Team lead (Team KPI in the Merchant Visit app): branches ${teamLead.branchIds.join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
+      <span title={`${IS_REGIONAL ? 'Regional Report (Performance Report in the Merchant Visit app)' : 'Team lead (Team KPI in the Merchant Visit app)'}: branches ${teamLead.branchIds.join(', ') || '—'}${teamLead.memberIds.length ? ` + ${teamLead.memberIds.length} staff` : ''}${teamLead.active ? '' : ' · switched off'}`} data-badge-tl
         className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${teamLead.active ? 'bg-[#002F4A]/5 text-[#002F4A] border-[#002F4A]/20' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-        Team lead · {teamLead.branchIds.length} br.
+        {TL_NAME} · {teamLead.branchIds.length} br.
       </span>
     )}
   </span>
@@ -119,10 +121,16 @@ export const MvKpiRoleDialog: React.FC<{
   const [f, setF] = useState<KpiRoleForm>(before);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [brQ, setBrQ] = useState('');
+  useEffect(() => { setErr(''); }, [f]);   // a message goes once the form is corrected
   const sortedBranches = useMemo(
     () => branches.filter((b) => String(b.id) !== '100').sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
     [branches]
   );
+  const shownBranches = useMemo(() => {
+    const q = brQ.trim().toLowerCase();
+    return q ? sortedBranches.filter((b) => `${b.id} ${b.name}`.toLowerCase().includes(q)) : sortedBranches;
+  }, [sortedBranches, brQ]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
     window.addEventListener('keydown', onKey);
@@ -134,6 +142,7 @@ export const MvKpiRoleDialog: React.FC<{
     const tg = f.telegram.trim().replace(/^@+/, '');
     if (tg && !/^[A-Za-z0-9_]{3,64}$/.test(tg)) { setErr('Telegram handle: 3 to 64 letters, digits or _ (no spaces).'); return; }
     const members = splitIds(f.tlMembers);
+    if (IS_REGIONAL && f.tl && !f.tlBranches.length) { setErr('Regional Report: choose at least one branch.'); return; }
     if (f.tl && !f.tlBranches.length && !members.length) { setErr('Team lead: choose at least one branch or add a Staff ID to the team.'); return; }
     if (members.some((x) => !/^[A-Za-z0-9._-]{1,40}$/.test(x))) { setErr('Team lead: the extra Staff IDs must be letters or digits, separated by commas.'); return; }
     const id = staff.staffId;
@@ -154,14 +163,14 @@ export const MvKpiRoleDialog: React.FC<{
         msgs.push(`${KPI_LEVEL_LABEL[f.level]} (KPI level)`);
       }
       if (f.tl && (!before.tl || !sameList(before.tlBranches, f.tlBranches) || !sameList(splitIds(before.tlMembers), members)
-          || before.tlActive !== f.tlActive || (teamLead?.staffName || '') !== name)) {
-        await saveTeamLead({ staffId: id, staffName: name, branchIds: f.tlBranches, memberIds: members, active: f.tlActive });
-        msgs.push('Team lead saved');
+          || before.tlActive !== (IS_REGIONAL || f.tlActive) || (teamLead?.staffName || '') !== name)) {
+        await saveTeamLead({ staffId: id, staffName: name, branchIds: f.tlBranches, memberIds: members, active: IS_REGIONAL || f.tlActive });
+        msgs.push(`${TL_NAME} saved`);
       } else if (!f.tl && before.tl) {
         await deleteTeamLead(id);
-        msgs.push('Team lead removed');
+        msgs.push(`${TL_NAME} removed`);
       }
-      if (msgs.some((m) => m.startsWith('Team lead'))) await reloadTeamLeads();
+      if (msgs.some((m) => m.startsWith(TL_NAME))) await reloadTeamLeads();
       onSaved(msgs.length ? `${name} (${id}): ${msgs.join(' · ')}` : `${name} (${id}): nothing changed`);
     } catch (e) {
       setErr((msgs.length ? `Saved: ${msgs.join(', ')}. Not saved: ` : '') + (e instanceof Error ? e.message : String(e)));
@@ -215,21 +224,37 @@ export const MvKpiRoleDialog: React.FC<{
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input type="checkbox" className="mt-0.5" checked={f.tl} onChange={(e) => setF({ ...f, tl: e.target.checked })} data-staff-kpi-tl />
             <span>
-              <span className="block text-xs font-bold text-slate-900">Team lead · Team KPI in the Merchant Visit app</span>
-              <span className="block text-[11px] text-slate-500">Sees the KPI of the staff in the branches below (More → Team KPI), plus any Staff IDs added by hand.</span>
+              <span className="block text-xs font-bold text-slate-900">{IS_REGIONAL ? 'Regional Report · Performance Report of selected branches' : 'Team lead · Team KPI in the Merchant Visit app'}</span>
+              <span className="block text-[11px] text-slate-500">
+                {IS_REGIONAL
+                  ? 'Can export the results of every staff member in the branches chosen here, all together or one branch at a time (More → Performance Report → Regional). Takes effect in the app within 5 minutes.'
+                  : 'Sees the KPI of the staff in the branches below (More → Team KPI), plus any Staff IDs added by hand.'}
+              </span>
             </span>
           </label>
           {f.tl && (
             <div className="flex flex-col gap-2 pl-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-700">Branches ({f.tlBranches.length})</span>
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
-                  <input type="checkbox" checked={f.tlActive} onChange={(e) => setF({ ...f, tlActive: e.target.checked })} />
-                  Team KPI switched on
-                </label>
+                {IS_REGIONAL ? (
+                  <span className="flex items-center gap-1.5">
+                    <input type="search" value={brQ} onChange={(e) => setBrQ(e.target.value)} placeholder="Search branch or code" aria-label="Search branch or code" data-staff-kpi-branch-q
+                      className="w-44 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] outline-none focus:border-[#002F4A]" />
+                    <button type="button" data-staff-kpi-branch-all onClick={() => setF({ ...f, tlBranches: [...new Set([...f.tlBranches, ...shownBranches.map((b) => String(b.id))])] })}
+                      className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700 hover:bg-slate-100 cursor-pointer">Select all</button>
+                    <button type="button" data-staff-kpi-branch-clear disabled={!f.tlBranches.length} onClick={() => setF({ ...f, tlBranches: [] })}
+                      className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer">Clear</button>
+                  </span>
+                ) : (
+                  <label className="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                    <input type="checkbox" checked={f.tlActive} onChange={(e) => setF({ ...f, tlActive: e.target.checked })} />
+                    Team KPI switched on
+                  </label>
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto" data-staff-kpi-branches>
-                {sortedBranches.map((b) => {
+                {!shownBranches.length && <span className="text-[11px] text-slate-500">No branch matches.</span>}
+                {shownBranches.map((b) => {
                   const bid = String(b.id);
                   const on = f.tlBranches.includes(bid);
                   return (
@@ -241,10 +266,10 @@ export const MvKpiRoleDialog: React.FC<{
                   );
                 })}
               </div>
-              <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-700">
+              {!IS_REGIONAL && <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-700">
                 Extra Staff IDs in the team (optional, separated by commas)
                 <input className={input} value={f.tlMembers} placeholder="e.g. 20011, 20012" onChange={(e) => setF({ ...f, tlMembers: e.target.value })} data-staff-kpi-members />
-              </label>
+              </label>}
             </div>
           )}
           <label className="flex items-start gap-2.5 cursor-pointer">
