@@ -12,15 +12,18 @@ import {
 import { deleteTeamLead, fetchTeamLeads, saveTeamLead, type KpiTeamLead } from '../services/kpiTeamLeadService';
 import { setMvStaffBranchReport, setMvStaffTelegram, type MvStaff } from '../services/mvStaffService';
 import { onPortalSync } from '../utils/portalSync';
+import { IS_REGIONAL } from '../lib/edition';
 import type { Branch } from '../types';
 
-export const LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = [
+const ALL_LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = [
   { v: 'BRANCH_STAFF', title: 'Branch Staff', note: 'Frontline staff at a branch · full KPI target' },
   { v: 'HO_SUPPORT', title: 'HO Support', note: 'Head Office staff supporting the branches · full KPI target' },
   { v: 'REGIONAL_SUPPORT', title: 'Regional Support', note: 'Staff supporting the Regional branches · full KPI target' },
   { v: 'SPECIAL_SHIFT', title: 'Special Shift', note: 'Special Shift staff · full KPI target · KPI shows "100 Special Shift"' },
   { v: 'MANAGEMENT', title: 'Management Level', note: '0 KPI target, non-mandatory · figures shown, not ranked' },
 ];
+/** (23 Dec 2026) the Regional portal has no HO Support and no Special Shift */
+export const LEVEL_OPTIONS = IS_REGIONAL ? ALL_LEVEL_OPTIONS.filter((o) => o.v !== 'HO_SUPPORT' && o.v !== 'SPECIAL_SHIFT') : ALL_LEVEL_OPTIONS;
 export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
@@ -191,7 +194,7 @@ export const MvKpiRoleDialog: React.FC<{
                 onChange={(e) => setF({ ...f, telegram: e.target.value.replace(/^@+/, '') })} />
             </span>
           </label>
-          <div role="radiogroup" aria-label="KPI level" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2" data-staff-kpi-level>
+          <div role="radiogroup" aria-label="KPI level" className={`grid grid-cols-1 ${IS_REGIONAL ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-5'} gap-2`} data-staff-kpi-level>
             {LEVEL_OPTIONS.map((o) => {
               const on = f.level === o.v;
               // (3 Dec 2026) Special Shift has its own colour (soft mint-teal), matching its badge in the staff list
