@@ -40,6 +40,7 @@ import {
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope, PHNOM_PENH_BRANCH_CODES, PHNOM_PENH_NAME_REGEX, REGIONAL_KEYWORD_REGEX } from '../utils/fieldScope';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
+import { DistanceCell, DistanceHead, useDistanceRef } from './DistanceCell';
 import { fetchDistanceRef } from '../services/branchDistanceService';
 import { recordKm, type DistanceRef } from '../utils/distance';
 
@@ -128,16 +129,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     setTimeout(() => entriesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   const [logKey, setLogKey] = useState(0);                            // reloads the failed attempts log
-  // (23 Dec 2026) Regional: branch locations + the distance typed in Settings, read once; again when one of them changes
-  const [distRef, setDistRef] = useState<DistanceRef | null>(null);
-  useEffect(() => {
-    if (!IS_REGIONAL) return;
-    let live = true;
-    const read = (fresh: boolean) => { void fetchDistanceRef(fresh).then((r) => { if (live && r) setDistRef(r); }); };
-    read(false);
-    const off = onPortalSync(['branches', 'kpi'], () => read(true));
-    return () => { live = false; off(); };
-  }, []);
+  const distRef = useDistanceRef();                                  // (23 Dec 2026) Regional: Distance from branch
 
   const range = useMemo(() => reviewDateIsoRange(dateFrom, dateTo), [dateFrom, dateTo]);
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
@@ -654,7 +646,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
             <span className="text-center">QR</span>
             <span>Staff / Branch</span>
             <span>Location</span>
-            {IS_REGIONAL && <span className="text-center leading-tight" title="Straight line from the branch to the merchant location">Distance from branch</span>}
+            {IS_REGIONAL && <DistanceHead />}
             <span />
           </div>
 
@@ -1019,8 +1011,6 @@ export function qrEditFields(e: QrEntry): EditField[] {
 const QrRow = memo(function QrRow({ e, distRef, no, open, onToggle, checked, onCheck, onEdit }: {
   e: QrEntry; distRef: DistanceRef | null; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
-  const km = IS_REGIONAL ? recordKm(distRef, e) : null, min = distRef?.min_km.KHQR_FAR_BONUS;
-  const far = km !== null && !!min && km >= min;
   const mapUrl = e.latitude !== null && e.longitude !== null ? `https://www.google.com/maps?q=${e.latitude},${e.longitude}` : '';
   const place = [e.location, e.khan].filter(Boolean).join(' · ');
   return (
@@ -1062,14 +1052,7 @@ const QrRow = memo(function QrRow({ e, distRef, no, open, onToggle, checked, onC
           <span className="block text-[11px] text-slate-500 truncate">{e.branchText || e.branchId || '—'}</span>
         </span>
         <span className="truncate" title={place}>{place || '—'}</span>
-        {IS_REGIONAL && (
-          <span className="text-center tabular-nums whitespace-nowrap" data-km={km ?? ''} data-far={far || undefined}
-            title={km === null ? 'The branch or the merchant has no location' : `${km} km in a straight line from the branch${far ? ` · ${min} km or more (Settings → Distance bonus)` : ''}`}>
-            {km === null ? <span className="text-slate-300">—</span> : (
-              <span className={far ? 'inline-block px-2 py-0.5 rounded-full border border-[#155484]/30 bg-sky-50 text-[#155484] font-semibold' : ''}>{km.toFixed(1)} km</span>
-            )}
-          </span>
-        )}
+        {IS_REGIONAL && <DistanceCell distRef={distRef} code="KHQR_FAR_BONUS" e={e} />}
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </div>
 
