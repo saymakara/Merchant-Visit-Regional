@@ -9,7 +9,7 @@
  * this list is the KPI staff list. Staff accounts are portal sign-in only.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
+import { Building2, CheckCircle2, ChevronDown, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
 import { deleteMvStaff, fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
 import {
   fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
@@ -52,6 +52,8 @@ const fmtWhen = (iso: string | null): string => {
   return d.toLocaleString('en-GB', { timeZone: 'Asia/Phnom_Penh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
+const branchKeyOf = (s: MvStaff) => s.branchId || s.branchText.trim();
+
 export const MvStaffSection: React.FC<{
   isAdmin: boolean;
   /** (3 Dec 2026) Super Admin: may set the KPI grade of Regional staff */
@@ -89,12 +91,14 @@ export const MvStaffSection: React.FC<{
   const { levelOf, teamLeadOf, kpiErr, loadTeamLeads } = useKpiRoles(isAdmin, triggerToast);
   const [editing, setEditing] = useState<MvStaff | null>(null);
   const [q, setQ] = useState('');
+  const [branchFilter, setBranchFilter] = useState('ALL');             // (23 Dec 2026) branch drop-down beside the search
   const sectionRef = useRef<HTMLElement | null>(null);
   const lastJumpSeqRef = useRef<number>(0);
   useEffect(() => {
     if (!quickJump || quickJump.target !== 'mv_staff' || quickJump.seq === lastJumpSeqRef.current) return;
     lastJumpSeqRef.current = quickJump.seq;
     setGradeFilter('ALL');
+    setBranchFilter('ALL');
     setQ(quickJump.query);
     window.requestAnimationFrame(() => {
       sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -136,6 +140,7 @@ export const MvStaffSection: React.FC<{
     const live = all.filter((s) => s.inSheet);
     return {
       all: live.length,
+      branches: new Set(live.map(branchKeyOf).filter(Boolean)).size,
       pp: live.filter((s) => s.region === 'Phnom Penh' && levelOf(s.staffId) !== 'SPECIAL_SHIFT').length,
       reg: live.filter(isRegionalMv).length,
       ss: live.filter((s) => levelOf(s.staffId) === 'SPECIAL_SHIFT').length,
@@ -144,7 +149,7 @@ export const MvStaffSection: React.FC<{
   }, [all, levelOf]);
   const gradesOn = !!grades && counts.reg + (showRemoved ? counts.removed : 0) > 0;
 
-  const regionFiltered = useMemo(() => {
+  const regionRows = useMemo(() => {
     return all.filter((s) => {
       if (!showRemoved && !s.inSheet) return false;
       const isSS = levelOf(s.staffId) === 'SPECIAL_SHIFT';
@@ -154,6 +159,24 @@ export const MvStaffSection: React.FC<{
       return true;
     });
   }, [all, region, showRemoved, levelOf]);
+
+  // Branches of the staff in the list, by branch code, with their staff count (a chosen branch stays in the list)
+  const branchOptions = useMemo(() => {
+    const m = new Map<string, { key: string; label: string; n: number }>();
+    for (const s of all) {
+      const key = branchKeyOf(s);
+      if (!key || m.has(key)) continue;
+      const name = branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText);
+      m.set(key, { key, label: s.branchId ? `${s.branchId} ${name}`.trim() : name, n: 0 });
+    }
+    for (const s of regionRows) { const o = m.get(branchKeyOf(s)); if (o) o.n += 1; }
+    return [...m.values()].filter((o) => o.n > 0 || o.key === branchFilter)
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }, [all, regionRows, branchName, branchFilter]);
+
+  const regionFiltered = useMemo(
+    () => (branchFilter === 'ALL' ? regionRows : regionRows.filter((s) => branchKeyOf(s) === branchFilter)),
+    [regionRows, branchFilter]);
 
   const gradeCounts = useMemo(() => {
     const c: Record<'ALL' | KpiGradeId | 'NONE', number> = { ALL: 0, A: 0, B: 0, C: 0, D: 0, NONE: 0 };
@@ -192,7 +215,7 @@ export const MvStaffSection: React.FC<{
     kpi: (s) => LEVEL_RANK[levelOf(s.staffId)] * 2 + (teamLeadOf(s.staffId) ? 0 : 1),
     status: (s) => (s.inSheet ? (s.active ? 'Active' : 'Inactive') : 'Removed'),
   });
-  const pg = usePager(sorted.length, [q, region, showRemoved, gradeFilter]);
+  const pg = usePager(sorted.length, [q, region, showRemoved, gradeFilter, branchFilter]);
 
   // (3 Dec 2026) set the grade of one or more Regional staff (null: back to the default grade)
   const setGrade = useCallback(async (ids: string[], g: KpiGradeId | null) => {
@@ -253,7 +276,8 @@ export const MvStaffSection: React.FC<{
 
   const onExportCsv = useCallback(async (): Promise<number> => {
     if (!sorted.length) return 0;
-    const tag = region === 'ALL' ? '' : `-${region.toLowerCase().replace(/\s+/g, '-')}`;
+    const tag = (region === 'ALL' ? '' : `-${region.toLowerCase().replace(/\s+/g, '-')}`)
+      + (branchFilter === 'ALL' ? '' : `-${branchFilter.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
     const headers = [
       'No.', 'Staff ID', 'Name', 'Telegram', 'Branch ID', 'Branch', ...(IS_REGIONAL ? [] : ['Region']),
       ...(gradesOn ? ['KPI Grade'] : []),
@@ -290,7 +314,7 @@ export const MvStaffSection: React.FC<{
     });
     downloadCsv(`merchant-visit-staff${tag}-${todayPP()}`, headers, rows);
     return rows.length;
-  }, [sorted, region, gradesOn, branchName, gradeIdOf, gradeName, grades?.defaultGrade, teamLeadOf, portalEmpIds, levelOf]);
+  }, [sorted, region, gradesOn, branchName, gradeIdOf, gradeName, grades?.defaultGrade, teamLeadOf, portalEmpIds, levelOf, branchFilter]);
 
   const tabs: Array<{ id: RegionTab; label: string; n: number }> = IS_REGIONAL
     ? []                                                            // (10 Dec 2026) Regional portal: one region, no tabs
@@ -308,7 +332,8 @@ export const MvStaffSection: React.FC<{
           <h3 className="text-[14px] font-semibold text-slate-900 flex items-center gap-2">
             <Smartphone className="w-4 h-4 text-[#1e5b88]" aria-hidden />
             Merchant Visit Staff
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">{counts.all}</span>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums whitespace-nowrap">{counts.all} staff</span>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums whitespace-nowrap" data-mv-branch-count>{counts.branches} {counts.branches === 1 ? 'branch' : 'branches'}</span>
           </h3>
           <p className="text-[11.5px] text-slate-500 mt-0.5">
             {IS_REGIONAL ? 'Synced field staff for KPI & Telegram.' : 'Synced field staff (Phnom Penh & Regional) for KPI & Telegram.'}
@@ -420,6 +445,22 @@ export const MvStaffSection: React.FC<{
             aria-label="Search Merchant Visit staff"
             className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white outline-none focus:border-[#1e5b88]"
           />
+        </div>
+        <div className="relative inline-flex items-center max-w-full">
+          <Building2 className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
+          <select
+            value={branchFilter}
+            onChange={(e) => setBranchFilter(e.target.value)}
+            aria-label="Filter by branch"
+            data-mv-branch-filter
+            className={`appearance-none w-[220px] max-w-full truncate pl-8 pr-7 py-1.5 text-xs rounded-xl border outline-none cursor-pointer focus:border-[#1e5b88] ${
+              branchFilter === 'ALL' ? 'border-slate-200 bg-white text-slate-600' : 'border-[#155484]/35 bg-sky-50/70 text-[#155484] font-medium'
+            }`}
+          >
+            <option value="ALL">All branches ({branchOptions.length})</option>
+            {branchOptions.map((o) => <option key={o.key} value={o.key}>{o.label} ({o.n})</option>)}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" aria-hidden />
         </div>
         {gradesOn && grades && (
           <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Filter by KPI grade" data-mv-grade-filter>
