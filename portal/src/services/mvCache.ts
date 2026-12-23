@@ -23,8 +23,8 @@ export function markMvStale(): void { clearFresh('mv:'); }
 registerPortalCacheInvalidator(['mv'], markMvStale);   // (26 Nov 2026: not on 'kpi' - every KHQR entry is a KPI change; this page shows visits only)
 
 /** The page key of one Merchant Visit list view (as the page uses it). */
-export const mvKey = (r: { from: string | null; to: string | null }, activity: string, region: FieldScope, branchId: string, search: string, page: number, pageSize: number) =>
-  JSON.stringify([r.from, r.to, activity, region, branchId, search, page, pageSize]);
+export const mvKey = (r: { from: string | null; to: string | null }, activity: string, region: FieldScope, branchId: string, search: string, page: number, pageSize: number, minKm?: number) =>
+  JSON.stringify([r.from, r.to, activity, region, branchId, search, page, pageSize, ...(minKm ? [minKm] : [])]);
 
 /**
  * (25 Nov 2026, speed) The page's first view (this month, all activities, page 1 of 50) and its figures, fetched when the

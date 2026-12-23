@@ -24,9 +24,9 @@ interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string
 interface Form { create: boolean; code: string; name: string; lat: string; lng: string }
 const BRANCH_SORT = {
   code: (b: BranchLocation) => b.code, name: (b: BranchLocation) => b.name, staff: (b: BranchLocation) => b.staff,
-  location: (b: BranchLocation) => (isHeadOffice(b) ? 2 : b.lat === null ? 0 : 1),
+  location: (b: BranchLocation) => (b.lat !== null ? 1 : isHeadOffice(b) ? 2 : 0),
 };
-/** (23 Dec 2026) Head Office is in the list for its staff; it has no location (no distance bonus) and is not edited here */
+/** (23 Dec 2026) Head Office is in the list for its staff and can be edited; a location is optional (never counted as missing) */
 const isHeadOffice = (b: BranchLocation) => b.code === '100';
 const noLocation = (b: BranchLocation) => b.lat === null && !isHeadOffice(b);
 /** same number of decimals in every row, so the figures line up (the full value is kept, and exported) */
@@ -166,14 +166,14 @@ export const BranchLocationsTab: React.FC<Props> = ({ role, theme = 'light', tri
                   <td className={td}>{coord(b.lat)}</td><td className={td}>{coord(b.lng)}</td>
                   <td className={td}>{b.staff}</td>
                   <td className={td}>
-                    {isHeadOffice(b) ? <span className={muted}>Not needed</span> : <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11.5px] border ${b.lat === null ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>{b.lat === null ? 'Missing' : 'Saved'}</span>}
+                    {isHeadOffice(b) && b.lat === null ? <span className={muted}>Not needed</span> : <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11.5px] border ${b.lat === null ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>{b.lat === null ? 'Missing' : 'Saved'}</span>}
                   </td>
                   <td className={td}>{b.lat !== null && b.lng !== null ? map(b.lat, b.lng) : '—'}</td>
                   {isAdmin && (
                     <td className={td}>
-                      {isHeadOffice(b) ? '—' : <button type="button" onClick={() => openForm(b)} data-edit={b.code} className={action}>
-                        {!b.listed ? <><Plus className="w-3 h-3" aria-hidden="true" /> Add branch</> : b.lat === null ? <><MapPin className="w-3 h-3" aria-hidden="true" /> Add location</> : <><Pencil className="w-3 h-3" aria-hidden="true" /> Edit</>}
-                      </button>}
+                      <button type="button" onClick={() => openForm(b)} data-edit={b.code} className={action}>
+                        {!b.listed ? <><Plus className="w-3 h-3" aria-hidden="true" /> Add branch</> : b.lat === null && !isHeadOffice(b) ? <><MapPin className="w-3 h-3" aria-hidden="true" /> Add location</> : <><Pencil className="w-3 h-3" aria-hidden="true" /> Edit</>}
+                      </button>
                     </td>
                   )}
                 </tr>

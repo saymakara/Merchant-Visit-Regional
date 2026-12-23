@@ -40,7 +40,7 @@ import {
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope, PHNOM_PENH_BRANCH_CODES, PHNOM_PENH_NAME_REGEX, REGIONAL_KEYWORD_REGEX } from '../utils/fieldScope';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
-import { DistanceCell, DistanceHead, useDistanceRef } from './DistanceCell';
+import { DistanceCell, DistanceHead, FarFilterButton, useDistanceRef } from './DistanceCell';
 import { fetchDistanceRef } from '../services/branchDistanceService';
 import { recordKm, type DistanceRef } from '../utils/distance';
 
@@ -130,14 +130,15 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   };
   const [logKey, setLogKey] = useState(0);                            // reloads the failed attempts log
   const distRef = useDistanceRef();                                  // (23 Dec 2026) Regional: Distance from branch
+  const [farOnly, setFarOnly] = useState(false), farKm = distRef?.min_km.KHQR_FAR_BONUS, minKm = farOnly ? farKm : undefined;
 
   const range = useMemo(() => reviewDateIsoRange(dateFrom, dateTo), [dateFrom, dateTo]);
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
   const from = range.from, to = range.to;
   // (28 Oct 2026) every KHQR entry is a request: no Completed / Failed Attempt split (failed attempts: the log)
-  const filters = useMemo<QrQuery>(() => ({ from, to, activity, region, branchId: branchId || undefined, staffId: staffSel?.id || undefined, search }),
-    [from, to, activity, region, branchId, staffSel, search]);
-  const pg = usePager(total, [from, to, activity, region, branchId, staffSel, search]);
+  const filters = useMemo<QrQuery>(() => ({ from, to, activity, region, branchId: branchId || undefined, staffId: staffSel?.id || undefined, search, minKm }),
+    [from, to, activity, region, branchId, staffSel, search, minKm]);
+  const pg = usePager(total, [from, to, activity, region, branchId, staffSel, search, minKm]);
   const page = pg.page, pageSize = pg.pageSize;
 
   // (31 Oct 2026) Export CSV of the view below, with the same filters (all pages; KHQR details are kept for the last 2 months)
@@ -266,8 +267,8 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
     };
   }, [load, loadStats, loadMonthHistory]);
 
-  const filtersActive = !!query || activity !== 'ALL' || region !== 'ALL' || !!branchId || !!staffSel || Boolean(dateFrom || dateTo);
-  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setRegion('ALL'); setBranchId(''); setStaffSel(null); setDateFrom(''); setDateTo(''); };
+  const filtersActive = !!query || activity !== 'ALL' || region !== 'ALL' || !!branchId || !!staffSel || farOnly || Boolean(dateFrom || dateTo);
+  const clearAll = () => { setQuery(''); setSearch(''); setActivity('ALL'); setRegion('ALL'); setBranchId(''); setStaffSel(null); setFarOnly(false); setDateFrom(''); setDateTo(''); };
   const branchOptions = useMemo(
     () =>
       branches
@@ -539,6 +540,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
               </button>
             )}
           </div>
+          {view === 'entries' && <FarFilterButton min={farKm} on={farOnly} onChange={setFarOnly} />}
           <ClearFiltersButton compact active={filtersActive} onClear={clearAll} />
 
           {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}

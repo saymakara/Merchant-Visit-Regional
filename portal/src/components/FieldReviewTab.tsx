@@ -94,7 +94,7 @@ const KIND_CARD_META: Record<
 };
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { IS_REGIONAL } from '../lib/edition';
-import { DistanceCell, DistanceHead, useDistanceRef } from './DistanceCell';
+import { DistanceCell, DistanceHead, FarFilterButton, useDistanceRef } from './DistanceCell';
 import { fetchDistanceRef } from '../services/branchDistanceService';
 import { recordKm, type DistanceRef } from '../utils/distance';
 const formatKindSummarySub = (stat?: { total: number; pending: number; approved: number; rejected: number }) => {
@@ -394,6 +394,12 @@ export const FieldReviewTab: React.FC<Props> = ({
   const [loadError, setLoadError] = useState('');
   // Regional portal has no approval step and hides the status tabs, so it must show all active recorded entries (including auto-approved ones like POS_INACTIVE)
   const distRef = useDistanceRef();                                  // (23 Dec 2026) Regional: Distance from branch
+  const [farOnly, setFarOnly] = useState(false), farKm = distRef?.min_km[deviceType === 'Sound Box' ? 'SB_FAR_BONUS' : 'POS_FAR_BONUS'];
+  const farOk = useCallback((e: FieldEvent, ref: DistanceRef | null) => {
+    if (!farOnly) return true;
+    const km = recordKm(ref, e), min = ref?.min_km[farCode(e)];
+    return km !== null && !!min && km >= min;
+  }, [farOnly]);
   const defaultFilter: Filter = IS_REGIONAL ? 'ALL' : 'PENDING';
   const [filter, setFilter] = useState<Filter>(defaultFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(deviceType || 'ALL');
@@ -696,6 +702,21 @@ export const FieldReviewTab: React.FC<Props> = ({
     };
   }, [hasDateFilter, effRange.from, effRange.to]);
 
+  // (23 Dec 2026) the distance filter covers every record, also those older than the latest 1,000 on screen
+  useEffect(() => {
+    if (!farOnly || !distRef || !reviewedCapHitRef.current) return;
+    const min = Math.min(...(['POS_FAR_BONUS', 'SB_FAR_BONUS'] as const).map((c) => distRef.min_km[c]).filter(Boolean)), key = `far|${min}`;
+    if (!isFinite(min) || fetchedDateRangesRef.current.has(key)) return;
+    let alive = true;
+    setDateLoading(true);
+    fetchFieldEventsByDateRange(undefined, undefined, 'ALL', min).then((rows) => {
+      if (!alive || !rows) return;
+      fetchedDateRangesRef.current.add(key);
+      setEvents((prev) => { const list = prev || [], seen = new Set(list.map((x) => x.id)), extra = rows.filter((r) => !seen.has(r.id)); return extra.length ? [...list, ...extra] : list; });
+    }).finally(() => { if (alive) setDateLoading(false); });
+    return () => { alive = false; };
+  }, [farOnly, distRef]);
+
   const dateScoped = useMemo(() => {
     if (!hasDateFilter) return scoped;
     const { from, to } = effRange;
@@ -788,6 +809,7 @@ export const FieldReviewTab: React.FC<Props> = ({
       if (IS_REGIONAL && (e.status === 'CANCELLED' || e.status === 'SUPERSEDED')) continue;
       if (filter !== 'ALL' && e.status !== filter) continue;
       if (typeFilter !== 'ALL' && devType(e) !== typeFilter) continue;
+      if (!farOk(e, distRef)) continue;
       c.ALL++;
       const vk = viewKind(e);
       if (c[vk] !== undefined) c[vk]++;
@@ -795,7 +817,7 @@ export const FieldReviewTab: React.FC<Props> = ({
       if (isIntegrated(e)) c.INSTALL_INTEG = (c.INSTALL_INTEG || 0) + 1;
     }
     return c;
-  }, [dateScoped, filter, typeFilter]);
+  }, [dateScoped, filter, typeFilter, farOk, distRef]);
 
   const typeCounts = useMemo(() => {
     const c = { pos: 0, sb: 0 };
@@ -822,6 +844,7 @@ export const FieldReviewTab: React.FC<Props> = ({
       if (filter !== 'ALL' && e.status !== filter) continue;
       if (!kindMatches(e, recordTypeFilter)) continue;
       if (typeFilter !== 'ALL' && devType(e) !== typeFilter) continue;
+      if (!farOk(e, distRef)) continue;
       if (hasQ) {
         const match =
           (e.serial && e.serial.toLowerCase().includes(q)) ||
@@ -844,7 +867,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         (b.sourceRecordId > a.sourceRecordId ? 1 : b.sourceRecordId < a.sourceRecordId ? -1 : 0) ||
         a.unitNo - b.unitNo
     );
-  }, [dateScoped, filter, typeFilter, recordTypeFilter, deferredQuery]);
+  }, [dateScoped, filter, typeFilter, recordTypeFilter, deferredQuery, farOk, distRef]);
 
   const { sorted: shown, sort, toggle: toggleSort } = useSort(shownBase, {
     type: (e) => e.deviceType,
@@ -857,10 +880,11 @@ export const FieldReviewTab: React.FC<Props> = ({
     date: (e) => e.receivedAt,
   });
 
-  const pg = usePager(shown.length, [filter, typeFilter, recordTypeFilter, deferredQuery, activeScope, effRange.from, effRange.to, sort]);
+  const pg = usePager(shown.length, [filter, typeFilter, recordTypeFilter, farOnly, deferredQuery, activeScope, effRange.from, effRange.to, sort]);
 
   // (31 Oct 2026) Export CSV: every record on the server that matches the filters (the screen keeps the latest 1,000)
   const exportCsv = useCallback(async () => {
+    const ref = IS_REGIONAL ? await fetchDistanceRef() : null;
     const all = hasDateFilter
       ? (await fetchFieldEventsByDateRange(effRange.from || undefined, effRange.to || undefined, filter === 'ALL' ? 'ALL' : filter)) || []
       : await fetchAllFieldEvents(filter === 'ALL' ? 'ALL' : filter);
@@ -880,10 +904,10 @@ export const FieldReviewTab: React.FC<Props> = ({
       })
       .filter((e) => kindMatches(e, recordTypeFilter))
       .filter((e) => typeFilter === 'ALL' || devType(e) === typeFilter)
+      .filter((e) => farOk(e, ref))
       .filter((e) => !q || [e.serial, e.oldSerial, e.sourceRecordId, e.mid, e.tid, e.outletName, e.terminalName, e.staffName, e.staffId, e.branchText]
         .some((v) => String(v || '').toLowerCase().includes(q)));
     if (!list.length) return 0;
-    const ref = IS_REGIONAL ? await fetchDistanceRef() : null;
     downloadCsv(`Merchant_App_Review_${typeFilter === 'Sound Box' ? 'Sound_Box' : typeFilter === 'POS Terminal' ? 'POS_Terminal' : 'All'}`,
       ['Record ID', 'Device No', 'Revision', 'Date Sent', 'Recorded At', 'Device Type', 'Record Type', 'Serial', 'Old Serial', 'Old Battery', 'New Battery',
         'MID', 'TID', 'Terminal Name', 'Outlet Name', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Latitude', 'Longitude', 'Warnings',
@@ -896,7 +920,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         ...(IS_REGIONAL ? [] : [STATUS_LABEL[e.status] || e.status, e.reviewedByName, csvTime(e.reviewedAt), e.reviewNote]), e.remarks,
         ...(IS_REGIONAL ? ((km, min) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, e), ref?.min_km[farCode(e)]) : [])]));
     return list.length;
-  }, [filter, query, inScope, recordTypeFilter, typeFilter, hasDateFilter, effRange.from, effRange.to]);
+  }, [filter, query, inScope, recordTypeFilter, typeFilter, hasDateFilter, effRange.from, effRange.to, farOk]);
 
   const shownPending = useMemo(() => shown.filter(selectable), [shown, selectable]);   // (the selectable rows shown)
   const selectedAll = useMemo(() => shownPending.filter((e) => selected.has(e.id)), [shownPending, selected]);
@@ -1384,14 +1408,16 @@ export const FieldReviewTab: React.FC<Props> = ({
               </button>
             )}
           </div>
+          <FarFilterButton min={farKm} on={farOnly} onChange={setFarOnly} />
           <ClearFiltersButton
             short
-            active={!!query || typeFilter !== (deviceType || 'ALL') || filter !== defaultFilter || recordTypeFilter !== 'ALL' || hasDateFilter}
+            active={!!query || typeFilter !== (deviceType || 'ALL') || filter !== defaultFilter || recordTypeFilter !== 'ALL' || hasDateFilter || farOnly}
             onClear={() => {
               setQuery('');
               setTypeFilter(deviceType || 'ALL');
               setFilter(defaultFilter);
               setRecordTypeFilter('ALL');
+              setFarOnly(false);
               setDateFrom('');
               setDateTo('');
               setDateMenuOpen(false);
@@ -1568,7 +1594,7 @@ export const FieldReviewTab: React.FC<Props> = ({
               ) : filter === 'PENDING' ? (
                 <span>Nothing is waiting for review in this view.</span>
               ) : (
-                <span>{IS_REGIONAL && !query && recordTypeFilter === 'ALL' && !hasDateFilter ? 'No records in this view.' : 'No records match the current filters.'}</span>
+                <span>{IS_REGIONAL && !query && recordTypeFilter === 'ALL' && !hasDateFilter && !farOnly ? 'No records in this view.' : 'No records match the current filters.'}</span>
               )}
             </div>
           )}

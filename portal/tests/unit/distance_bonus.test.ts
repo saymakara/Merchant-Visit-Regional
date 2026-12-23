@@ -14,6 +14,9 @@ const b = computeKpiPoints({ ...raw, extra: { KHQR_FAR_BONUS: 2, POS_FAR_BONUS: 
 ok(a.totalPoints === 13 && a.totalTasks === 5, 'without the bonus: 13 points, 5 tasks');
 ok(b.totalPoints === 18.5 && b.totalTasks === 5, `with the bonus: 18.5 points, still 5 tasks (got ${b.totalPoints}, ${b.totalTasks})`);
 ok(b.khqrPoints === 5 && b.posPoints === 7 && b.sbPoints === 6.5, 'the bonus counts in its own product');
+const rv = new Map([...rules, rule('MV_QR_REFRESHMENT', 'Merchant Visit', 0.5), rule('MV_QR_REFRESHMENT_FAR_BONUS', 'Merchant Visit', 1), rule('KHQR_REPLACE_FAR_BONUS', 'KHQR', 1)]);
+const v = computeKpiPoints({ ...raw, extra: { MV_QR_REFRESHMENT: 2, MV_QR_REFRESHMENT_FAR_BONUS: 1, KHQR_REPLACE_FAR_BONUS: 1 } }, rv);
+ok(v.totalPoints === 16 && v.totalTasks === 7 && v.mvPoints === 2 && v.khqrPoints === 4 && v.posPoints === 5, 'a rule added for another sub-category: points in its own category, no extra task');
 ok(typedNumber('12.5', 500) === 12.5 && typedNumber('0.01', 500) === 0.01 && typedNumber('500', 500) === 500, 'typed distance: whole and decimal');
 ok(['', '0', '501', '12.555', 'abc', '-5', '1e3', '12.'].every((x) => typedNumber(x, 500) === null), 'typed distance: wrong values refused');
 ok(countFrom({ '19': 4, '20': 3, '35': 1, none: 9 }, 20) === 4 && countFrom({ '19': 4, '20': 3, '35': 1 }, 19.5) === 4, 'would qualify');
