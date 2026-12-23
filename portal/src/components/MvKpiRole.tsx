@@ -10,7 +10,7 @@ import {
   setManagementLevel, type StaffKpiLevel,
 } from '../utils/kpiManagementUtils';
 import { deleteTeamLead, fetchTeamLeads, saveTeamLead, type KpiTeamLead } from '../services/kpiTeamLeadService';
-import { setMvStaffTelegram, type MvStaff } from '../services/mvStaffService';
+import { setMvStaffBranchReport, setMvStaffTelegram, type MvStaff } from '../services/mvStaffService';
 import { onPortalSync } from '../utils/portalSync';
 import type { Branch } from '../types';
 
@@ -33,7 +33,7 @@ const idKey = (x: string) => String(x || '').trim().toLowerCase();
 const splitIds = (s: string) => s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 const sameList = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join(',') === [...y].sort().join(',');
 
-type KpiRoleForm = { level: StaffKpiLevel; tl: boolean; tlBranches: string[]; tlMembers: string; tlActive: boolean; telegram: string };
+type KpiRoleForm = { level: StaffKpiLevel; tl: boolean; tlBranches: string[]; tlMembers: string; tlActive: boolean; telegram: string; branchReport: boolean };
 
 /** KPI levels and Team leads, kept fresh (Admin only: the lists are read with Admin rights) */
 const levelMap = () => new Map(getManagementExemptStaff().filter((m) => m.staffId).map((m) => [idKey(m.staffId), m.level as StaffKpiLevel]));
@@ -111,7 +111,8 @@ export const MvKpiRoleDialog: React.FC<{
     tlMembers: teamLead ? teamLead.memberIds.join(', ') : '',
     tlActive: teamLead ? teamLead.active : true,
     telegram: staff.telegram || '',
-  }), [level, teamLead, staff.telegram]);
+    branchReport: !!staff.branchReport,
+  }), [level, teamLead, staff.telegram, staff.branchReport]);
   const [f, setF] = useState<KpiRoleForm>(before);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -140,6 +141,10 @@ export const MvKpiRoleDialog: React.FC<{
       if (tg !== before.telegram) {
         await setMvStaffTelegram(id, tg);
         msgs.push(tg ? `Telegram @${tg}` : 'Telegram removed');
+      }
+      if (f.branchReport !== before.branchReport) {
+        await setMvStaffBranchReport(id, f.branchReport);
+        msgs.push(f.branchReport ? 'Branch report on' : 'Branch report off');
       }
       if (f.level !== before.level) {
         await setManagementLevel([{ staffId: id, staffName: name, on: f.level !== 'BRANCH_STAFF', level: f.level }]);
@@ -239,6 +244,15 @@ export const MvKpiRoleDialog: React.FC<{
               </label>
             </div>
           )}
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={f.branchReport} onChange={(e) => setF({ ...f, branchReport: e.target.checked })} data-staff-branch-report />
+            <span>
+              <span className="block text-xs font-bold text-slate-900">Branch report · Performance Report of the whole branch</span>
+              <span className="block text-[11px] text-slate-500">
+                Can export the results of every staff member in {staff.branchText || 'their branch'} (More → Performance Report → My branch). Takes effect in the app within 5 minutes.
+              </span>
+            </span>
+          </label>
           {err && <div role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{err}</div>}
         </div>
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">

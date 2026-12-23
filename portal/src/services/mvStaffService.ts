@@ -21,6 +21,8 @@ export interface MvStaff {
   active: boolean;
   manager: boolean;
   zoneLead: boolean;
+  /** Admin switch: can export the Performance Report of the whole branch in the Merchant Visit app */
+  branchReport: boolean;
   /** false: no longer in the Staff tab (kept for the KPI history) */
   inSheet: boolean;
   firstSeen: string;
@@ -77,6 +79,7 @@ const mapStaff = (r: any): MvStaff => ({
   active: r.active !== false,
   manager: !!r.manager,
   zoneLead: !!r.zone_lead,
+  branchReport: r.branch_report === true,
   inSheet: r.in_sheet !== false,
   firstSeen: String(r.first_seen || ''),
   updatedAt: String(r.updated_at || ''),
@@ -208,6 +211,27 @@ export function mvTelegramMap(d: MvStaffData | null): Map<string, string> {
     if (s.name) m.set(s.name.toLowerCase(), s.telegram);
   });
   return m;
+}
+
+/**
+ * (23 Dec 2026) Branch report on / off (Admin / Super Admin): the staff member can export the Performance Report of
+ * their whole branch in the Merchant Visit app (the app picks it up within 5 minutes).
+ */
+export async function setMvStaffBranchReport(staffId: string, on: boolean): Promise<boolean> {
+  const { data, error } = await supabase.rpc('mv_staff_set_branch_report', { p: { staff_id: staffId, on } });
+  if (error) {
+    if (/mv_staff_set_branch_report|does not exist|schema cache/i.test(error.message)) {
+      throw new Error('Run 20261223_01_performance_report.sql first.');
+    }
+    throw new Error(error.message);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const saved = (data as any)?.branch_report === true;
+  if (cache) {
+    store({ ...cache, staff: cache.staff.map((x) => (x.staffId === staffId ? { ...x, branchReport: saved } : x)) });
+  }
+  emitPortalSync(['staff'], { broadcast: true, skipInvalidate: true });
+  return saved;
 }
 
 /** staff ID (lower case) → region, for every staff member in the list (also those no longer in the Staff tab). */

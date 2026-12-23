@@ -110,7 +110,7 @@ import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerSt
 import {
   isNetworkFailure, prefetchTabs, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
-  SimCardTab, MerchantVisitTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
+  SimCardTab, MerchantVisitTab, PerformanceReportTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
   DELTA_FULL_RELOAD_AFTER_MS, DELTA_OVERLAP_MS, DELTA_MAX_ROWS, markCacheHydrated, cacheHydrated, DeviceLoad, markStockLoaded,
   STORAGE_KEY_DEVICES, STORAGE_KEY_REQS, STORAGE_KEY_BRANCHES, STORAGE_KEY_USERS, STORAGE_KEY_LOGS,
@@ -1541,6 +1541,10 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
       triggerToast('Access Restricted: Settings is only accessible by Super Admin.');
       return;
     }
+    if (tabId === 'performance_report' && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+      triggerToast('Access Restricted: this page is only for Admin and Super Admin.');
+      return;
+    }
     if (tabId === 'brand_logo') {
       setSettingsSubTab('brand_logo');
       setPendingTab('settings');
@@ -1569,6 +1573,8 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
 
   useEffect(() => {
     if ((activeTab === 'settings' || activeTab === 'brand_logo') && role !== 'SUPER_ADMIN') {
+      setActiveTabRaw('dashboard');
+    } else if (activeTab === 'performance_report' && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
       setActiveTabRaw('dashboard');
     } else if (activeTab === 'brand_logo') {
       setSettingsSubTab('brand_logo');
@@ -5513,6 +5519,9 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       }}
                       quickJump={regionalJump}
                     />
+                  )}
+                  {shownTab === 'performance_report' && isSupabaseConfigured && (
+                    <PerformanceReportTab role={role} theme={theme} triggerToast={triggerToast} />
                   )}
                   {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
                     <BackOfficeKpiTab

@@ -53,6 +53,7 @@ import {
   ClipboardList,
   Trophy,
   Briefcase,
+  BarChart3,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
 import { getCachedKpiSettings, prefetchKpi } from '../services/kpiService';
@@ -151,6 +152,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           label: 'KPI Performance',
           icon: Trophy,
         },
+        ...(role === 'SUPER_ADMIN' || role === 'ADMIN'
+          ? [{ id: 'performance_report', label: 'Performance Report', icon: BarChart3 }]   // (23 Dec 2026)
+          : []),
         {
           id: 'back_office_kpi',
           label: 'My Daily KPI',
