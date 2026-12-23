@@ -34,7 +34,7 @@ import { newRecordId } from './utils/ids';
 import { canMove, moveError, statusOf, onMove } from './utils/stages';
 import { csvFile } from './utils/csv';
 import { deduplicateStaffList, normalizeStaffName, getStaffAliases } from './utils/staffUtils';
-import { fetchMvStaff, getCachedMvStaff, useMvStaff } from './services/mvStaffService';
+import { fetchMvStaff, getCachedMvStaff, mvBranchCode, useMvStaff } from './services/mvStaffService';
 import { buildPpDirectoryScope, getControlledBranches, isPhnomPenhBranch, isUserInPhnomPenh } from './utils/fieldScope';
 import { tidFromMid } from './utils/tid';
 import { SaveGuard, throttled, watchNewVersion } from './utils/saveGuard';
@@ -2209,7 +2209,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     });
     (mvStaffList || []).forEach((m) => {
       if (!m.active || !m.inSheet) return;
-      const id = String(m.branchId || '').trim();
+      const id = mvBranchCode(m).trim();
       if (!id || id === 'UNASSIGNED' || byId.has(id)) return;
       const existing = allById.get(id);
       if (existing) {
@@ -2219,6 +2219,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
         byId.set(id, { id, code: id, name: cleanName, region: 'Regional', staff: [] });
       }
     });
+    if (allById.has('100')) byId.set('100', allById.get('100')!);      // (23 Dec 2026) Head Office is always in the list, as in Branch Codes
     if (!byId.has('000') && allById.has('000')) {
       byId.set('000', allById.get('000')!);
     }

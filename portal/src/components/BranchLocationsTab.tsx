@@ -12,6 +12,8 @@ import { Pager } from './Pager';
 import { useSort, SortTh } from '../utils/sort';
 import { downloadCsv } from '../utils/exportCsv';
 import { onPortalSync } from '../utils/portalSync';
+import { useAutoRefresh } from '../utils/useAutoRefresh';
+import { fetchMvStaff } from '../services/mvStaffService';
 import {
   RightDrawerFrame, SIM_HEADER_CLS, SIM_ICON_BOX_CLS, SIM_CLOSE_BTN_CLS, SIM_BODY_CLS, SIM_CARD_CLS, SIM_FOOTER_CLS, SIM_BTN_CANCEL_CLS, SIM_BTN_PRIMARY_CLS,
 } from './RightDrawerShell';
@@ -22,8 +24,11 @@ interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string
 interface Form { create: boolean; code: string; name: string; lat: string; lng: string }
 const BRANCH_SORT = {
   code: (b: BranchLocation) => b.code, name: (b: BranchLocation) => b.name, staff: (b: BranchLocation) => b.staff,
-  location: (b: BranchLocation) => (b.lat === null ? 0 : 1),
+  location: (b: BranchLocation) => (isHeadOffice(b) ? 2 : b.lat === null ? 0 : 1),
 };
+/** (23 Dec 2026) Head Office is in the list for its staff; it has no location (no distance bonus) and is not edited here */
+const isHeadOffice = (b: BranchLocation) => b.code === '100';
+const noLocation = (b: BranchLocation) => b.lat === null && !isHeadOffice(b);
 /** same number of decimals in every row, so the figures line up (the full value is kept, and exported) */
 const coord = (n: number | null) => (n === null ? '—' : n.toFixed(6));
 
@@ -46,11 +51,15 @@ export const BranchLocationsTab: React.FC<Props> = ({ role, theme = 'light', tri
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void loadBranches(); }, [loadBranches]);
-  useEffect(() => onPortalSync(['branches'], () => { void loadBranches(); }), [loadBranches]);
+  useEffect(() => onPortalSync(['branches', 'staff'], () => { void loadBranches(); }), [loadBranches]);
 
-  const missing = useMemo(() => (list || []).filter((b) => b.lat === null).length, [list]);
+  // staff and branches change in the Merchant Visit app too: the list, the count and the page footer follow by themselves
+  useAutoRefresh(() => { void loadBranches(); void fetchMvStaff().catch(() => undefined); });
+
+  const missing = useMemo(() => (list || []).filter(noLocation).length, [list]);
+  const located = useMemo(() => (list || []).filter((b) => b.lat !== null).length, [list]);
   const q = query.trim().toLowerCase();
-  const shown = useMemo(() => (list || []).filter((b) => (!missingOnly || b.lat === null) && (!q || `${b.code} ${b.name}`.toLowerCase().includes(q))), [list, missingOnly, q]);
+  const shown = useMemo(() => (list || []).filter((b) => (!missingOnly || noLocation(b)) && (!q || `${b.code} ${b.name}`.toLowerCase().includes(q))), [list, missingOnly, q]);
   const bSort = useSort(shown, BRANCH_SORT);
   const bPg = usePager(shown.length, [q, missingOnly]);
 
@@ -107,7 +116,7 @@ export const BranchLocationsTab: React.FC<Props> = ({ role, theme = 'light', tri
               <Building2 className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 ${isLight ? 'text-[#002F4A]' : 'text-[#5cc8ff]'}`} aria-hidden="true" /><span>Branch Codes</span>
             </h1>
             <p className={`text-sm sm:text-base ${isLight ? 'text-slate-600' : 'text-slate-300'}`} data-summary>
-              {list ? `${list.length} Regional branches · ${list.length - missing} with a location · ${missing} missing` : 'Regional branches and their location'}
+              {list ? `${list.length} branches${list.some(isHeadOffice) ? ' including Head Office' : ''} · ${located} with a location · ${missing} missing` : 'Regional branches and their location'}
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
@@ -157,14 +166,14 @@ export const BranchLocationsTab: React.FC<Props> = ({ role, theme = 'light', tri
                   <td className={td}>{coord(b.lat)}</td><td className={td}>{coord(b.lng)}</td>
                   <td className={td}>{b.staff}</td>
                   <td className={td}>
-                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11.5px] border ${b.lat === null ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>{b.lat === null ? 'Missing' : 'Saved'}</span>
+                    {isHeadOffice(b) ? <span className={muted}>Not needed</span> : <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11.5px] border ${b.lat === null ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>{b.lat === null ? 'Missing' : 'Saved'}</span>}
                   </td>
                   <td className={td}>{b.lat !== null && b.lng !== null ? map(b.lat, b.lng) : '—'}</td>
                   {isAdmin && (
                     <td className={td}>
-                      <button type="button" onClick={() => openForm(b)} data-edit={b.code} className={action}>
+                      {isHeadOffice(b) ? '—' : <button type="button" onClick={() => openForm(b)} data-edit={b.code} className={action}>
                         {!b.listed ? <><Plus className="w-3 h-3" aria-hidden="true" /> Add branch</> : b.lat === null ? <><MapPin className="w-3 h-3" aria-hidden="true" /> Add location</> : <><Pencil className="w-3 h-3" aria-hidden="true" /> Edit</>}
-                      </button>
+                      </button>}
                     </td>
                   )}
                 </tr>

@@ -10,12 +10,13 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, CheckCircle2, ChevronDown, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
-import { deleteMvStaff, fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
+import { deleteMvStaff, fetchMvStaff, mvBranchCode, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
 import {
   fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
   type KpiGradeId, type KpiRegionalGrades,
 } from '../services/kpiService';
 import { onPortalSync } from '../utils/portalSync';
+import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { KPI_LEVEL_LABEL } from '../utils/kpiManagementUtils';
 import { KpiRoleBadges, LEVEL_RANK, MvKpiRoleDialog, TelegramTag, useKpiRoles } from './MvKpiRole';
 import { GRADE_TONE } from '../utils/kpiGrades';
@@ -52,7 +53,7 @@ const fmtWhen = (iso: string | null): string => {
   return d.toLocaleString('en-GB', { timeZone: 'Asia/Phnom_Penh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
-const branchKeyOf = (s: MvStaff) => s.branchId || s.branchText.trim();
+const branchKeyOf = (s: MvStaff) => mvBranchCode(s) || s.branchText.trim();
 
 export const MvStaffSection: React.FC<{
   isAdmin: boolean;
@@ -64,6 +65,11 @@ export const MvStaffSection: React.FC<{
   quickJump?: { seq: number; target: 'kpi_staff' | 'kpi_branch' | 'mv_staff'; query: string; branchId?: string } | null;
 }> = ({ isAdmin, isSuperAdmin = false, branches, portalEmpIds, triggerToast, quickJump }) => {
   const data = useMvStaff();
+  // (23 Dec 2026) the list and its counts follow by themselves: a branch added, another person's change, the app's sync
+  useAutoRefresh(() => { void fetchMvStaff(true).catch(() => undefined); });
+  useEffect(() => onPortalSync(['branches', 'staff'], (changed, info) => {
+    if (changed.has('branches') || !info.local) void fetchMvStaff(true).catch(() => undefined);
+  }), []);
   const [region, setRegion] = useState<RegionTab>('ALL');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('ALL');
   // (3 Dec 2026) Regional KPI grades (null: the SQL of 3 Dec 2026 is not run - no KPI Grade column)
@@ -140,13 +146,14 @@ export const MvStaffSection: React.FC<{
     const live = all.filter((s) => s.inSheet);
     return {
       all: live.length,
-      branches: new Set(live.map(branchKeyOf).filter(Boolean)).size,
+      // Regional: the same list as Branch Codes and the page footer
+      branches: IS_REGIONAL ? branches.length : new Set(live.map(branchKeyOf).filter(Boolean)).size,
       pp: live.filter((s) => s.region === 'Phnom Penh' && levelOf(s.staffId) !== 'SPECIAL_SHIFT').length,
       reg: live.filter(isRegionalMv).length,
       ss: live.filter((s) => levelOf(s.staffId) === 'SPECIAL_SHIFT').length,
       removed: all.length - live.length,
     };
-  }, [all, levelOf]);
+  }, [all, levelOf, branches]);
   const gradesOn = !!grades && counts.reg + (showRemoved ? counts.removed : 0) > 0;
 
   const regionRows = useMemo(() => {
@@ -163,6 +170,7 @@ export const MvStaffSection: React.FC<{
   // Branches of the staff in the list, by branch code, with their staff count (a chosen branch stays in the list)
   const branchOptions = useMemo(() => {
     const m = new Map<string, { key: string; label: string; n: number }>();
+    if (IS_REGIONAL) for (const b of branches) m.set(String(b.id), { key: String(b.id), label: `${b.id} ${b.name}`, n: 0 });
     for (const s of all) {
       const key = branchKeyOf(s);
       if (!key || m.has(key)) continue;
@@ -170,9 +178,10 @@ export const MvStaffSection: React.FC<{
       m.set(key, { key, label: s.branchId ? `${s.branchId} ${name}`.trim() : name, n: 0 });
     }
     for (const s of regionRows) { const o = m.get(branchKeyOf(s)); if (o) o.n += 1; }
-    return [...m.values()].filter((o) => o.n > 0 || o.key === branchFilter)
+    const listed = new Set(IS_REGIONAL ? branches.map((b) => String(b.id)) : []);   // a branch without staff shows (0)
+    return [...m.values()].filter((o) => o.n > 0 || o.key === branchFilter || listed.has(o.key))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
-  }, [all, regionRows, branchName, branchFilter]);
+  }, [all, regionRows, branchName, branchFilter, branches]);
 
   const regionFiltered = useMemo(
     () => (branchFilter === 'ALL' ? regionRows : regionRows.filter((s) => branchKeyOf(s) === branchFilter)),
@@ -457,7 +466,7 @@ export const MvStaffSection: React.FC<{
               branchFilter === 'ALL' ? 'border-slate-200 bg-white text-slate-600' : 'border-[#155484]/35 bg-sky-50/70 text-[#155484] font-medium'
             }`}
           >
-            <option value="ALL">All branches ({branchOptions.length})</option>
+            <option value="ALL">All branches ({IS_REGIONAL ? counts.branches : branchOptions.length})</option>
             {branchOptions.map((o) => <option key={o.key} value={o.key}>{o.label} ({o.n})</option>)}
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" aria-hidden />
