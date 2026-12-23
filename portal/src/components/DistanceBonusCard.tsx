@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react';
-import { Loader2, MapPin, Save, Info, Plus, Trash2 } from 'lucide-react';
+import { Loader2, MapPin, Save, Info, Plus, Trash2, ChevronDown } from 'lucide-react';
 import { ToggleSwitch } from './ToggleSwitch';
+import { REVIEW_SELECT_CLS } from './ClearFiltersButton';
 import {
   fetchDistanceSettings, saveDistanceSettings,
   type DistanceSettings,
@@ -81,14 +82,15 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
         <div className="flex items-center gap-2.5 flex-wrap">
         {saved && (
           <div className="relative inline-flex items-center">
-            <Plus className="w-3.5 h-3.5 text-[#155484] pointer-events-none absolute left-2.5" aria-hidden />
+            <Plus className="w-3.5 h-3.5 text-[#155484] pointer-events-none absolute left-2.5 z-10" aria-hidden />
             <select value="" disabled={busy || !free.length} onChange={(e) => add(e.target.value)} aria-label="Add a distance rule for a sub-category" data-distance-add
-              className="h-[34px] !py-0 !pl-8 max-w-[220px] rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#155484] cursor-pointer disabled:opacity-50">
+              className={`${REVIEW_SELECT_CLS} !pl-8 !text-[#155484] font-semibold disabled:opacity-50`}>
               <option value="">Add rule</option>
               {[...new Set(free.map((o) => o.category))].map((c) => (
                 <optgroup key={c} label={c}>{free.filter((o) => o.category === c).map((o) => <option key={o.base_code} value={o.base_code}>{o.name}</option>)}</optgroup>
               ))}
             </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
           </div>
         )}
         <button type="button" onClick={save} disabled={!changed || busy} data-distance-save
