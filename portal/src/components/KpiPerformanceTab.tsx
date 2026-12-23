@@ -1193,10 +1193,8 @@ interface Props {
   quickJump?: { seq: number; target: 'kpi_staff' | 'kpi_branch' | 'mv_staff'; query: string; branchId?: string } | null;
 }
 
-export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branches: allBranches, users = [], triggerToast, quickJump }) => {
+export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branches, users = [], triggerToast, quickJump }) => {
   const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
-  // (23 Dec 2026) a Branch account: its own branch only, also in the total cards (the server sends no other branch)
-  const branches = useMemo(() => (isAdmin ? allBranches : allBranches.filter((b) => String(b.id) === userBranchId)), [isAdmin, allBranches, userBranchId]);
   const [period, setPeriod] = useState<KpiPeriod>('MONTH');
   const [customFrom, setCustomFrom] = useState<string>(() => todayPP());
   const [customTo, setCustomTo] = useState<string>(() => todayPP());
@@ -5753,8 +5751,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 }}
                 className="text-xs rounded-xl border border-slate-200/90 bg-slate-50/70 hover:bg-white px-2.5 py-1.5 cursor-pointer max-w-full sm:max-w-[175px] text-slate-800 font-normal outline-none focus:border-slate-400 transition min-w-[120px] flex-1 sm:flex-initial"
               >
-                <option value="">{isAdmin ? 'All branches' : 'My branch'}</option>
-                {isAdmin && <option value="100">Head Office (100)</option>}
+                <option value="">All branches</option>
+                <option value="100">Head Office (100)</option>
                 {sortedBranches.filter((b) => String(b.id) !== '100').map((b) => (
                   <option key={b.id} value={b.id}>{fmtBranchLabel(String(b.id), b.name)}</option>
                 ))}
