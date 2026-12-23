@@ -241,6 +241,10 @@ export function mvStaffRegionMap(d: MvStaffData | null): Map<string, MvRegion> {
   return m;
 }
 
+/** The branch code of a staff member: the linked one, else the 3 digits written in the Staff tab ('' = none). */
+export const mvBranchCode = (s: { branchId: string; branchText: string }): string =>
+  s.branchId || (/^\s*(\d{3})(?!\d)/.exec(s.branchText || '')?.[1] ?? '');
+
 /** The list for a screen: the saved copy at once, the fresh one when it arrives (and after each sync). */
 export function useMvStaff(): MvStaffData | null {
   const [d, setD] = useState<MvStaffData | null>(() => cache);
