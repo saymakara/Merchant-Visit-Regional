@@ -6284,18 +6284,18 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               const adjTasks = (cat: KpiViewCategory, base: number) => Math.max(0, Math.round(base - (exclTasksByCat[cat] || 0)));
               const mvTasksEff = adjTasks('Merchant Visit', totals.mvTasks);
 
-              const catDataMap: Record<string, { cat: KpiViewCategory; tasks: number; pts: number; extra: string }> = {
-                KHQR: { cat: 'KHQR', tasks: adjTasks('KHQR', totals.khqrTasks), pts: adjPts('KHQR', totals.khqrPoints), extra: `${fmtInt(totals.raw.khqrInstall)} new · ${fmtInt(totals.raw.khqrReplace)} replaced · ${fmtInt(totals.khqrMaterials)} QR items` },
-                'Sound Box': { cat: 'Sound Box', tasks: adjTasks('Sound Box', totals.sbTasks), pts: adjPts('Sound Box', totals.sbPoints), extra: `${fmtInt(totals.raw.sbInstall)} install · ${fmtInt(Number(totals.raw.extra?.['SB_MAINTENANCE']) || 0)} maint · ${fmtInt(totals.raw.sbMaint)} op. support` },
-                'Credit Card': { cat: 'Credit Card', tasks: adjTasks('Credit Card', totals.ccTasks), pts: adjPts('Credit Card', totals.ccPoints), extra: `${fmtInt(totals.raw.ccPrimary)} primary · ${fmtInt(totals.raw.ccSupp)} supplementary` },
-                'POS Terminal': { cat: 'POS Terminal', tasks: adjTasks('POS Terminal', totals.posTasks), pts: adjPts('POS Terminal', totals.posPoints), extra: `${fmtInt(totals.raw.posInstall)} install · ${fmtInt(totals.raw.posReplace)} replace · ${fmtInt(Number(totals.raw.extra?.['POS_MAINT']) || Number(totals.raw.posMaint) || 0)} op. support` },
-                'Merchant Visit': { cat: 'Merchant Visit', tasks: mvTasksEff, pts: adjPts('Merchant Visit', totals.mvPoints), extra: `${fmtInt(mvTasksEff)} field visits logged` },
-                'Booth Event': { cat: 'Booth Event', tasks: adjTasks('Booth Event', totals.boothTasks), pts: adjPts('Booth Event', totals.boothPoints), extra: `${fmtInt(totals.boothTasks)} booth ${totals.boothTasks === 1 ? 'day' : 'days'}` },
+              const catDataMap: Record<string, { cat: KpiViewCategory; tasks: number; pts: number }> = {
+                KHQR: { cat: 'KHQR', tasks: adjTasks('KHQR', totals.khqrTasks), pts: adjPts('KHQR', totals.khqrPoints) },
+                'Sound Box': { cat: 'Sound Box', tasks: adjTasks('Sound Box', totals.sbTasks), pts: adjPts('Sound Box', totals.sbPoints) },
+                'Credit Card': { cat: 'Credit Card', tasks: adjTasks('Credit Card', totals.ccTasks), pts: adjPts('Credit Card', totals.ccPoints) },
+                'POS Terminal': { cat: 'POS Terminal', tasks: adjTasks('POS Terminal', totals.posTasks), pts: adjPts('POS Terminal', totals.posPoints) },
+                'Merchant Visit': { cat: 'Merchant Visit', tasks: mvTasksEff, pts: adjPts('Merchant Visit', totals.mvPoints) },
+                'Booth Event': { cat: 'Booth Event', tasks: adjTasks('Booth Event', totals.boothTasks), pts: adjPts('Booth Event', totals.boothPoints) },
               };
               const visibleItems = catCardOrder
                 .filter((catKey) => !excludedCategories.has(catKey))
                 .map((catKey) => catDataMap[catKey])
-                .filter((x): x is { cat: KpiViewCategory; tasks: number; pts: number; extra: string } => Boolean(x));
+                .filter((x): x is { cat: KpiViewCategory; tasks: number; pts: number } => Boolean(x));
 
               if (visibleItems.length === 0) {
                 return (
@@ -6411,10 +6411,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               </div>
                             </div>
                           </div>
-                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-2.5">
+                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-0.5">
                             <div className={`h-full rounded-full transition-all duration-300 ${style.bar}`} style={{ width: `${Math.max(4, isTaskMode ? volShare : ptShare)}%` }} />
                           </div>
-                          <div className="pt-2 border-t border-slate-100 text-[11.5px] font-medium text-slate-700 truncate" title={item.extra}>{item.extra}</div>
                         </button>
                         </div>
                       </motion.div>
