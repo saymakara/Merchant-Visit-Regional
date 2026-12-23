@@ -44,10 +44,3 @@ export async function saveDistanceSettings(startOn: string, rules: { code: Dista
   emitPortalSync(['kpi'], { broadcast: true });
   return r;
 }
-
-export interface FarInstall {
-  code: DistanceCode; ts: string; rec: string | null; merchant: string | null; staff_id: string; staff: string | null; branch: string | null;
-  km: number; lat: number; lng: number; points: number; near: string | null; near_km: number | null;
-}
-export interface FarList { from: string; to: string; total: number; far: number; no_location: number; rows: FarInstall[] }
-export const fetchFarInstalls = (from: string, to: string): Promise<FarList> => call('kpi_distance_list', { p: { from, to } });
