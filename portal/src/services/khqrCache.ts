@@ -65,7 +65,7 @@ registerPortalCacheInvalidator(['qr'], markKhqrStale);
 clearOnUserChange(clearKhqrCache);
 
 export const entriesKey = (f: QrQuery, page: number, pageSize: number) =>
-  JSON.stringify([f.from || '', f.to || '', f.activity || 'ALL', f.region || 'ALL', f.branchId || '', f.staffId || '', f.search || '', page, pageSize]);
+  JSON.stringify([f.from || '', f.to || '', f.activity || 'ALL', f.region || 'ALL', f.branchId || '', f.staffId || '', f.search || '', page, pageSize, ...(f.minKm ? [f.minKm] : [])]);
 const periodKey = (from: string | null, to: string | null) => `${from || ''}|${to || ''}`;
 
 export const getCachedEntries = (key: string) => entries.get(key);

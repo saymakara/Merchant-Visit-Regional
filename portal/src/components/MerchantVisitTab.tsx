@@ -1,5 +1,8 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { IS_REGIONAL } from '../lib/edition';
+import { DistanceCell, DistanceHead, FarFilterButton, useDistanceRef } from './DistanceCell';
+import { fetchDistanceRef } from '../services/branchDistanceService';
+import { recordKm, type DistanceRef } from '../utils/distance';
 import { isFresh, markFresh } from '../utils/freshness';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, RefreshCw, ChevronDown, MapPin, Loader2, Send, ClipboardList, Users, Building2, Navigation, PencilLine, Trash2, X } from 'lucide-react';
@@ -37,7 +40,9 @@ import { onPortalSync } from '../utils/portalSync';
  * The questions of the visit form are set in the phone app's Fields tab, so each visit's answers are shown as they came.
  */
 
-const GRID = 'grid items-center gap-x-3.5 grid-cols-[64px_146px_minmax(150px,1.05fr)_minmax(195px,1.35fr)_minmax(92px,116px)_minmax(152px,1fr)_minmax(135px,0.95fr)_18px]';
+const GRID = IS_REGIONAL   // (23 Dec 2026) Regional: + Distance from branch
+  ? 'grid items-center gap-x-3 grid-cols-[64px_146px_minmax(140px,1.05fr)_minmax(170px,1.35fr)_minmax(80px,110px)_minmax(150px,1fr)_minmax(110px,0.8fr)_100px_18px]'
+  : 'grid items-center gap-x-3.5 grid-cols-[64px_146px_minmax(150px,1.05fr)_minmax(195px,1.35fr)_minmax(92px,116px)_minmax(152px,1fr)_minmax(135px,0.95fr)_18px]';
 const isMissingTable = (msg: string) => /mv_visits|mv_visit_summary|PGRST20[25]|does not exist|schema cache/i.test(msg);
 const fmt = (iso: string | null) => (iso ? stampPP(new Date(iso)) : '—');
 // answers already shown in their own line of the details
@@ -60,6 +65,8 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [activity, setActivity] = useState('');
   const [region, setRegion] = useState<FieldScope>('ALL');
+  const distRef = useDistanceRef();                                  // (23 Dec 2026) Regional: Distance from branch
+  const [farOnly, setFarOnly] = useState(false), farKm = distRef?.min_km.KHQR_FAR_BONUS, minKm = farOnly ? farKm : undefined;
   const [branchId, setBranchId] = useState('');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -83,14 +90,14 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
   const range = useMemo(() => reviewDateIsoRange(dateFrom, dateTo), [dateFrom, dateTo]);
   const dateLabel = useMemo(() => reviewDateLabel(dateFrom, dateTo), [dateFrom, dateTo]);
   const from = range.from, to = range.to;
-  const filters = useMemo<MvVisitQuery>(() => ({ from, to, activity: activity || undefined, region, branchId: branchId || undefined, search }),
-    [from, to, activity, region, branchId, search]);
-  const pg = usePager(total, [from, to, activity, region, branchId, search]);
+  const filters = useMemo<MvVisitQuery>(() => ({ from, to, activity: activity || undefined, region, branchId: branchId || undefined, search, minKm }),
+    [from, to, activity, region, branchId, search, minKm]);
+  const pg = usePager(total, [from, to, activity, region, branchId, search, minKm]);
   const page = pg.page, pageSize = pg.pageSize;
 
   const load = useCallback(async (force = false, silent = false) => {
     const my = ++seq.current;
-    const key = mvKey({ from, to }, activity, region, branchId, search, page, pageSize);
+    const key = mvKey({ from, to }, activity, region, branchId, search, page, pageSize, minKm);
     const hit = getMvPage(key);
     if (hit) { setRows(hit.rows); setTotal(hit.total); }               // the last answer at once; the fresh one replaces it
     if (hit && force !== true && isFresh('mv:p:' + key)) { setLoading(false); return; }   // (5 Nov 2026) fetched moments ago
@@ -109,7 +116,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [filters, page, pageSize, from, to, activity, region, branchId, search]);
+  }, [filters, page, pageSize, from, to, activity, region, branchId, search, minKm]);
   const loadStats = useCallback(async (force = false) => {
     const k = `${from}|${to}`;
     const hit = getMvSummary(k);
@@ -146,17 +153,19 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     () => branches.filter((b) => isBranchInRegionScope(b, region)),
     [branches, region]
   );
-  const filtered = !!(activity || region !== 'ALL' || branchId || query);
+  const filtered = !!(activity || region !== 'ALL' || branchId || query || farOnly);
 
   const exportCsv = useCallback(async () => {
     const list = await collectAll((p1) => fetchMvVisitsPage({ ...filters, page: p1, pageSize: 1000 }));
     if (!list.length) return 0;
     const extra = Array.from(new Set(list.flatMap((v) => Object.keys(v.answers)).filter((k) => !SHOWN.has(k.toLowerCase())))).sort();
+    const ref = IS_REGIONAL ? await fetchDistanceRef() : null, min = ref?.min_km.KHQR_FAR_BONUS;
     downloadCsv(`Merchant_Visits_${dateLabel.replace(/\s+/g, '_')}`,
       ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'MID / Account', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan',
-        'Latitude', 'Longitude', 'Remarks', 'Telegram', 'Telegram Post', 'Edited'].concat(extra),
+        'Latitude', 'Longitude', 'Remarks', 'Telegram', 'Telegram Post', 'Edited'].concat(IS_REGIONAL ? ['Distance from Branch (KM)', min ? `${min} KM or More` : 'Far from Branch'] : [], extra),
       list.map((v) => [v.recordId, csvTime(v.submittedAt), v.activity, v.merchantName, v.mid, v.staffId, v.staffName, v.branchText, v.branchId, v.location, v.khan,
-        v.latitude, v.longitude, v.remarks, v.photoLink ? 'Sent' : 'Not confirmed', safeHref(v.photoLink), csvTime(v.editedAt)].concat(extra.map((k) => v.answers[k] || ''))));
+        v.latitude, v.longitude, v.remarks, v.photoLink ? 'Sent' : 'Not confirmed', safeHref(v.photoLink), csvTime(v.editedAt)].concat(
+        IS_REGIONAL ? ((km) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, v)) : [], extra.map((k) => v.answers[k] || ''))));
     return list.length;
   }, [filters, dateLabel]);
 
@@ -325,7 +334,8 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
               </button>
             )}
           </div>
-          <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setRegion('ALL'); setBranchId(''); setQuery(''); }} />
+          <FarFilterButton min={farKm} on={farOnly} onChange={setFarOnly} />
+          <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setRegion('ALL'); setBranchId(''); setQuery(''); setFarOnly(false); }} />
         </div>
 
         {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
@@ -361,7 +371,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
 
       {/* Visits */}
       <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="Merchant visits">
-        <div className="min-w-[1060px]">
+        <div className={IS_REGIONAL ? 'min-w-[1110px]' : 'min-w-[1060px]'}>
           <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`} role="row">
             <NoCell
               header
@@ -378,6 +388,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
             <span>Tag</span>
             <span>Staff / Branch</span>
             <span>Location</span>
+            {IS_REGIONAL && <DistanceHead />}
             <span />
           </div>
           {loadError && loadError !== 'SETUP' && (
@@ -400,7 +411,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
           )}
           <div className={`divide-y divide-slate-100 silk-rows table-quiet-body ${(loading && rows) || query !== deferredQuery ? 'is-loading' : ''}`}>
             {(rows || []).slice(0, pg.drawEnd - pg.start).map((v, i) => (
-              <VisitRow key={v.id} v={v} no={(page - 1) * pageSize + i + 1} open={open === v.id} onToggle={() => setOpen((o) => (o === v.id ? null : v.id))}
+              <VisitRow key={v.id} v={v} distRef={distRef} no={(page - 1) * pageSize + i + 1} open={open === v.id} onToggle={() => setOpen((o) => (o === v.id ? null : v.id))}
                 checked={pick.sel.has(v.id)} onCheck={isSuper ? () => pick.toggle(v.id, v.recordId) : undefined} onEdit={isAdmin ? () => setEditing(v) : undefined} />
             ))}
           </div>
@@ -444,8 +455,8 @@ export function visitEditFields(v: MvVisit): EditField[] {
     options: k === 'Activity Type' ? VISIT_ACTIVITIES : k === 'Booth Duration' || k === 'Standby Type' ? DAY_TYPES : undefined }));
 }
 
-const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onCheck, onEdit }: {
-  v: MvVisit; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
+const VisitRow = memo(function VisitRow({ v, distRef, no, open, onToggle, checked, onCheck, onEdit }: {
+  v: MvVisit; distRef: DistanceRef | null; no: number; open: boolean; onToggle: () => void; checked?: boolean; onCheck?: () => void; onEdit?: () => void;
 }) {
   const mapUrl = v.latitude !== null && v.longitude !== null ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '';
   const place = [v.location, v.khan].filter(Boolean).join(' · ');
@@ -485,6 +496,7 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
           <span className="block text-[11px] text-slate-500 truncate">{v.branchText || v.branchId || '—'}</span>
         </span>
         <span className="truncate" title={place}>{place || '—'}</span>
+        {IS_REGIONAL && <DistanceCell distRef={distRef} code="KHQR_FAR_BONUS" e={v} />}
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </div>
       <AnimatePresence initial={false}>

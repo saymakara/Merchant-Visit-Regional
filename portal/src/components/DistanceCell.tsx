@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from 'react';
+import { Milestone } from 'lucide-react';
 import { IS_REGIONAL } from '../lib/edition';
 import { fetchDistanceRef, type DistanceCode } from '../services/branchDistanceService';
 import { onPortalSync } from '../utils/portalSync';
@@ -35,3 +36,12 @@ export const DistanceCell = memo(function DistanceCell({ distRef, code, e }: { d
     </span>
   );
 });
+
+/** Filter of the same lists: only the records at or over the distance typed in Settings */
+export const FarFilterButton = ({ min, on, onChange }: { min: number | undefined; on: boolean; onChange: (v: boolean) => void }) => (!IS_REGIONAL || !min ? null : (
+  <button type="button" aria-pressed={on} data-far-filter onClick={() => onChange(!on)} title={on ? 'Show every distance' : `Show only records ${min} km or more from the branch`}
+    className={`btn-press inline-flex items-center gap-1.5 h-[34px] px-3 rounded-xl text-xs border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+      on ? 'bg-[#155484] text-white border-[#155484]' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
+    <Milestone className="w-3.5 h-3.5" aria-hidden="true" />{min} km or more
+  </button>
+));

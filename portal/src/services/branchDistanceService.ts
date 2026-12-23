@@ -28,19 +28,27 @@ export async function saveBranchLocation(b: { code: string; name: string; lat: s
   return r;
 }
 
+/** the distance used by the lists of each product (a sub-category rule has its own code) */
 export type DistanceCode = 'KHQR_FAR_BONUS' | 'POS_FAR_BONUS' | 'SB_FAR_BONUS';
-export const DISTANCE_LABEL: Record<DistanceCode, string> = { KHQR_FAR_BONUS: 'KHQR', POS_FAR_BONUS: 'POS Terminal', SB_FAR_BONUS: 'Sound Box' };
 export interface DistanceRule {
-  code: DistanceCode; active: boolean; min_km: number; points: number; start_on: string; base: number | null; updated_by: string | null;
+  code: string; base_code: string; name: string; category: string;
+  active: boolean; min_km: number; points: number; start_on: string; base: number | null; updated_by: string | null;
 }
+export interface DistanceOption { base_code: string; name: string; category: string; base: number }
 export interface DistanceSettings {
   rules: DistanceRule[];
-  /** installations of the last 30 days per whole kilometre ("none": no branch or merchant location) */
-  last30: Partial<Record<DistanceCode, Record<string, number>>>;
+  /** sub-categories a rule can be added for */
+  options: DistanceOption[];
+  /** records of the last 30 days by sub-category and whole kilometre ("none": no branch or merchant location) */
+  last30: Record<string, Record<string, number>>;
 }
-export const fetchDistanceSettings = (): Promise<DistanceSettings> => call('kpi_distance_get');
-export async function saveDistanceSettings(startOn: string, rules: { code: DistanceCode; active: boolean; min_km: string; points: string }[]): Promise<DistanceSettings> {
-  const r = await call<DistanceSettings>('kpi_distance_save', { p: { start_on: startOn, rules } });
+export async function fetchDistanceSettings(): Promise<DistanceSettings> {
+  const s = await call<DistanceSettings>('kpi_distance_get');
+  if (!Array.isArray(s?.options)) throw new Error('The database part is not installed yet. Please run 20261223_11_distance_bonus_rules.sql in Supabase.');
+  return s;
+}
+export async function saveDistanceSettings(startOn: string, rules: { code: string | null; base_code: string; active: boolean; min_km: string; points: string }[], deleted: string[]): Promise<DistanceSettings> {
+  const r = await call<DistanceSettings>('kpi_distance_save', { p: { start_on: startOn, rules, deleted } });
   clearKpiSummaryCache();
   emitPortalSync(['kpi'], { broadcast: true });
   return r;

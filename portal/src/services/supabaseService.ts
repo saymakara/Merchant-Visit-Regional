@@ -2037,7 +2037,8 @@ export async function fetchAllFieldEvents(status: 'ALL' | FieldEventStatus = 'AL
 export async function fetchFieldEventsByDateRange(
   fromYmd?: string,
   toYmd?: string,
-  status: 'ALL' | FieldEventStatus = 'ALL'
+  status: 'ALL' | FieldEventStatus = 'ALL',
+  minKm?: number                                                      // Regional: only records this far or more from their branch
 ): Promise<FieldEvent[] | null> {
   const out: FieldEvent[] = [];
   const seenIds = new Set<number>();
@@ -2049,6 +2050,7 @@ export async function fetchFieldEventsByDateRange(
       if (status !== 'ALL') q = q.eq('status', status);
       if (fromIso) q = q.gte('received_at', fromIso);
       if (toIso) q = q.lte('received_at', toIso);
+      if (minKm) q = q.gte('branch_km', minKm);
       const { data, error } = await q
         .order('received_at', { ascending: false })
         .order('id', { ascending: false })
@@ -2939,6 +2941,8 @@ export interface MvVisitQuery {
   region?: FieldScope;
   branchId?: string;
   search?: string;
+  /** Regional: only records this far (km) or more from their branch (20261223_10) */
+  minKm?: number;
 }
 export interface MvVisitSummary {
   total: number;
@@ -2966,6 +2970,7 @@ function applyMvFilters(q: any, p: MvVisitQuery) {
   if (p.from) query = query.gte('submitted_at', p.from);
   if (p.to) query = query.lt('submitted_at', p.to);
   if (p.activity) query = query.eq('activity', p.activity);
+  if (p.minKm) query = query.gte('branch_km', p.minKm);
   if (p.branchId === 'NONE') query = query.is('branch_id', null);
   else if (p.branchId) query = query.eq('branch_id', p.branchId);
   else if (p.region === 'PHNOM_PENH') query = query.in('branch_id', PHNOM_PENH_BRANCH_CODE_LIST);
@@ -3031,10 +3036,13 @@ export interface QrQuery {
   branchId?: string;
   staffId?: string;
   search?: string;
+  /** Regional: only records this far (km) or more from their branch (20261223_10) */
+  minKm?: number;
 }
 
 function applyQrFilters(q: any, p: QrQuery) {
   let query = q;
+  if (p.minKm) query = query.gte('branch_km', p.minKm);
   if (p.from) query = query.gte('submitted_at', p.from);
   if (p.to) query = query.lt('submitted_at', p.to);
   if (p.status === 'COMPLETED') query = query.eq('failed_attempts', 0);

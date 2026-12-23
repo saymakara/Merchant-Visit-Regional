@@ -7,6 +7,7 @@
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PerfSearch } from './PerfSearch';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle, BarChart3, Building2, ChevronDown, ChevronRight, FileSpreadsheet, Lock, Minus, Package, RefreshCw, Search,
@@ -380,6 +381,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               {staffOptions.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
             </select>
           </label>
+          <PerfSearch branches={lists.branches} people={lists.people} inputCls={inset} muted={muted}
+            menuCls={isLight ? 'bg-white border border-slate-200 text-slate-900' : 'bg-slate-800 border border-slate-700 text-slate-100'}
+            onBranch={(b) => { setBranch(b); setStaff(''); }} onStaff={(id) => { setBranch(''); setZoneLead(''); setStaff(id); }} />
           <p className={`text-xs md:ml-auto ${muted}`}>
             <span className="font-semibold">{rangeLong(period.from, period.to)}</span> · compared with {period.vs}
           </p>
