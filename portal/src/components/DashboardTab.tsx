@@ -4139,7 +4139,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
       {/* ───────────── 3. ROW 1: CROSS-CHANNEL DAILY VELOCITY + CHANNEL SHARE DONUT ───────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left 8 Cols: Cross-Channel Daily Velocity & Active Staff */}
+        {/* Left 8 Cols: Cross-Channel Daily Velocity */}
         <section
           className={`lg:col-span-8 ${iosCardClass} overflow-hidden flex flex-col silk-lift`}
           style={{ '--silk-i': 4 } as React.CSSProperties}
@@ -4159,7 +4159,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     isLight ? 'text-slate-900' : 'text-white'
                   }`}
                 >
-                  Daily Volume &amp; Staff
+                  Daily Volume
                 </h3>
                 <p
                   className={`text-[12px] truncate ${
@@ -4201,7 +4201,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 velocityChannel === 'ALL'
                   ? channelActivity.totalTasks
                   : channelTotals[velocityChannel];
-              const staffStrokeColor = isLight ? '#475569' : '#94a3b8';
 
               return (
                 <>
@@ -4242,30 +4241,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                             {fmtNum(primaryCount)}
                           </span>
                         )}
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${
-                          isLight
-                            ? 'bg-white border-slate-200/80 text-slate-700'
-                            : 'bg-slate-800/75 border-slate-700/80 text-slate-200'
-                        }`}
-                      >
-                        <span className="inline-flex items-center justify-center w-4 h-2 shrink-0" aria-hidden="true">
-                          <svg width="16" height="4" viewBox="0 0 16 4" className="block">
-                            <line
-                              x1="1"
-                              y1="2"
-                              x2="15"
-                              y2="2"
-                              stroke={staffStrokeColor}
-                              strokeWidth="1.9"
-                              strokeDasharray="6 3.5"
-                              strokeLinecap="round"
-                            />
-                          </svg>
-                        </span>
-                        Active staff
                       </span>
 
                       {velocityChannel !== 'ALL' && (
@@ -4327,21 +4302,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                                 strokeWidth="2.4"
                                 strokeLinecap="round"
                               />
-                              <path
-                                d="M0 170 C48 170, 60 94, 108 88 C148 84, 165 168, 200 170 C240 170, 260 72, 312 76 C365 80, 385 168, 425 170 C465 170, 495 106, 542 102 C575 100, 588 168, 600 170"
-                                fill="none"
-                                stroke={isLight ? '#94a3b8' : '#64748b'}
-                                strokeWidth="1.75"
-                                strokeDasharray="10 5"
-                                strokeLinecap="round"
-                                opacity="0.6"
-                              />
                             </svg>
-                          </div>
-                          <div className="flex flex-col justify-between h-full pl-2.5 py-1">
-                            {[0, 1, 2, 3].map((k) => (
-                              <div key={k} className="skeleton h-2.5 w-6 rounded" />
-                            ))}
                           </div>
                         </div>
                         <div className="flex items-center justify-between pl-10 pr-9 pt-2">

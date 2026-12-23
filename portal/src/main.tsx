@@ -248,9 +248,9 @@ function AppLoading() {
             </div>
           </div>
 
-          {/* Row 1: Daily Volume & Staff (8 cols) + Channel Mix Donut (4 cols) */}
+          {/* Row 1: Daily Volume (8 cols) + Channel Mix Donut (4 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Daily Volume & Staff — Line/Area Wave + 5 Channel Sparkline Cards */}
+            {/* Daily Volume — Line/Area Wave + 5 Channel Sparkline Cards */}
             <div className="lg:col-span-8 rounded-[22px] bg-white border border-slate-200/80 p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">

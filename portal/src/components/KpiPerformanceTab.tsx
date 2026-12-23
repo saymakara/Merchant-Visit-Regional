@@ -119,10 +119,11 @@ const STAFF_LOCATION_KEY = 'staff_locations_map_v1';
 const KPI_CAT_CARDS_ORDER_KEY = 'kpi_category_cards_order_v1';
 const DEFAULT_KPI_CAT_ORDER: KpiViewCategory[] = [
   'KHQR',
+  'Booth Event',
   'Sound Box',
-  'Credit Card',
   'POS Terminal',
   'Merchant Visit',
+  'Credit Card',
 ];
 
 function loadKpiCatOrder(): KpiViewCategory[] {
@@ -130,15 +131,34 @@ function loadKpiCatOrder(): KpiViewCategory[] {
     const raw = localStorage.getItem(KPI_CAT_CARDS_ORDER_KEY);
     if (!raw) return DEFAULT_KPI_CAT_ORDER;
     const parsed = JSON.parse(raw);
-    if (
-      Array.isArray(parsed) &&
-      parsed.length === DEFAULT_KPI_CAT_ORDER.length &&
-      DEFAULT_KPI_CAT_ORDER.every((c) => parsed.includes(c))
-    ) {
-      return parsed as KpiViewCategory[];
+    if (Array.isArray(parsed)) {
+      const kept = parsed.filter((c): c is KpiViewCategory => DEFAULT_KPI_CAT_ORDER.includes(c));
+      const uniqueKept = Array.from(new Set(kept));
+      const missing = DEFAULT_KPI_CAT_ORDER.filter((c) => !uniqueKept.includes(c));
+      if (uniqueKept.length > 0 && uniqueKept.length + missing.length === DEFAULT_KPI_CAT_ORDER.length) {
+        return [...uniqueKept, ...missing];
+      }
     }
   } catch { /* ignore */ }
   return DEFAULT_KPI_CAT_ORDER;
+}
+
+/** whole-number shares that always add up to 100 */
+function allocateShares100(values: number[]): number[] {
+  const positive = values.map((v) => Math.max(0, v));
+  const total = positive.reduce((a, b) => a + b, 0);
+  if (total <= 0) return positive.map(() => 0);
+  const exact = positive.map((v) => (v / total) * 100);
+  const floors = exact.map((e) => Math.floor(e));
+  const rem = 100 - floors.reduce((a, b) => a + b, 0);
+  const order = exact
+    .map((e, i) => ({ i, frac: e - floors[i], val: positive[i] }))
+    .filter((x) => x.val > 0)
+    .sort((a, b) => b.frac - a.frac || b.val - a.val);
+  for (let k = 0; k < rem && k < order.length; k++) {
+    floors[order[k].i] += 1;
+  }
+  return floors;
 }
 
 function loadLocationOverrides(): Record<string, string> {
@@ -529,7 +549,7 @@ function buildDailyContiguousSeries(
     // range.to is an exclusive midnight (+07:00) boundary; subtract 1 calendar day
     endIso = addDaysYmd(ppYmdOf(range.to), -1);
   } else if (period === 'MONTH') {
-    // Show the full calendar month (01 .. last day of month), matching Daily Volume & Staff
+    // Show the full calendar month (01 .. last day of month), matching Daily Volume
     const [sy, sm] = startIso.split('-').map(Number);
     const lastDay = new Date(Date.UTC(sy, sm, 0));
     endIso = lastDay.toISOString().split('T')[0];
@@ -1350,6 +1370,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [donutMonth, setDonutMonth] = useState<string>(() => todayPP().slice(0, 7));
   const [velocityMonth, setVelocityMonth] = useState<string>(() => todayPP().slice(0, 7));
   const [excludedSubCatCodes, setExcludedSubCatCodes] = useState<Set<string>>(() => new Set());
+  // (23 Dec 2026, as Phnom Penh) tap a channel card to leave it out of the breakdown shares
+  const [excludedCategories, setExcludedCategories] = useState<Set<KpiViewCategory>>(() => new Set());
+  const toggleExcludeCategory = useCallback((cat: KpiViewCategory) => {
+    setExcludedCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(cat)) next.delete(cat);
+      else next.add(cat);
+      return next;
+    });
+  }, []);
   const toggleExcludeSubCat = useCallback((code: string) => {
     setExcludedSubCatCodes((prev) => {
       const next = new Set(prev);
@@ -5793,7 +5823,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       style={{ '--silk-i': 5 } as React.CSSProperties}
       aria-label="Executive KPI Charts"
     >
-      {/* Chart 1 (8 cols — exact same size as Dashboard Daily Volume & Staff) */}
+      {/* Chart 1 (8 cols — exact same size as Dashboard Daily Volume) */}
       <div
         data-testid="kpi-velocity-chart-card"
         className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col justify-between"
@@ -6199,7 +6229,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 <h3 className="text-sm font-bold text-slate-900">
                   {isTaskMode ? 'KPI Types & Task Breakdown' : 'KPI Types & Point Breakdown'}
                 </h3>
-                <p className="text-[11.5px] text-slate-500 font-medium">Breakdown across all field channels · click to filter · drag cards to reorder</p>
+                <p className="text-[11.5px] text-slate-500 font-medium">Breakdown across all field channels · click to exclude · drag cards to reorder</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -6215,134 +6245,184 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           </div>
 
           <div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
-              {(() => {
-                const exclPtsByCat: Partial<Record<KpiViewCategory, number>> = {};
-                const exclTasksByCat: Partial<Record<KpiViewCategory, number>> = {};
-                let exclTotalPts = 0;
-                let exclTotalTasks = 0;
-                for (const ex of excludedSubCatItems) {
-                  const exPts = ex.points || 0;
-                  const exTasks = taskVol(ex);
-                  exclPtsByCat[ex.category] = (exclPtsByCat[ex.category] || 0) + exPts;
-                  exclTasksByCat[ex.category] = (exclTasksByCat[ex.category] || 0) + exTasks;
-                  exclTotalPts += exPts;
-                  exclTotalTasks += exTasks;
-                }
-                const effTotalPts = Math.max(0, totals.totalPoints - exclTotalPts);
-                const effTotalTasks = Math.max(0, totals.totalTasks - exclTotalTasks);
-                const adjPts = (cat: KpiViewCategory, base: number) => Math.max(0, round2(base - (exclPtsByCat[cat] || 0)));
-                const adjTasks = (cat: KpiViewCategory, base: number) => Math.max(0, Math.round(base - (exclTasksByCat[cat] || 0)));
-                const mvTasksEff = adjTasks('Merchant Visit', totals.mvTasks);
+            {excludedCategories.size > 0 && (
+              <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px]" data-testid="cat-excluded-bar">
+                <span className="font-semibold text-slate-500 mr-0.5">
+                  Excluded ({excludedCategories.size}):
+                </span>
+                {catCardOrder.filter((c) => excludedCategories.has(c)).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => toggleExcludeCategory(cat)}
+                    title={`Click to restore "${cat}"`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/90 font-medium transition cursor-pointer"
+                  >
+                    <span className="line-through decoration-amber-500/70">{cat}</span>
+                    <X className="w-3 h-3 shrink-0" aria-hidden />
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setExcludedCategories(new Set())}
+                  className="ml-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 hover:underline cursor-pointer"
+                >
+                  Restore all
+                </button>
+              </div>
+            )}
+            {(() => {
+              const exclPtsByCat: Partial<Record<KpiViewCategory, number>> = {};
+              const exclTasksByCat: Partial<Record<KpiViewCategory, number>> = {};
+              for (const ex of excludedSubCatItems) {
+                const exPts = ex.points || 0;
+                const exTasks = taskVol(ex);
+                exclPtsByCat[ex.category] = (exclPtsByCat[ex.category] || 0) + exPts;
+                exclTasksByCat[ex.category] = (exclTasksByCat[ex.category] || 0) + exTasks;
+              }
+              const adjPts = (cat: KpiViewCategory, base: number) => Math.max(0, round2(base - (exclPtsByCat[cat] || 0)));
+              const adjTasks = (cat: KpiViewCategory, base: number) => Math.max(0, Math.round(base - (exclTasksByCat[cat] || 0)));
+              const mvTasksEff = adjTasks('Merchant Visit', totals.mvTasks);
 
-                const catDataMap: Record<string, { cat: KpiViewCategory; tasks: number; pts: number; extra: string }> = {
-                  KHQR: { cat: 'KHQR', tasks: adjTasks('KHQR', totals.khqrTasks), pts: adjPts('KHQR', totals.khqrPoints), extra: `${fmtInt(totals.raw.khqrInstall)} new · ${fmtInt(totals.raw.khqrReplace)} replaced · ${fmtInt(totals.khqrMaterials)} QR items` },
-                  'Sound Box': { cat: 'Sound Box', tasks: adjTasks('Sound Box', totals.sbTasks), pts: adjPts('Sound Box', totals.sbPoints), extra: `${fmtInt(totals.raw.sbInstall)} install · ${fmtInt(Number(totals.raw.extra?.['SB_MAINTENANCE']) || 0)} maint · ${fmtInt(totals.raw.sbMaint)} op. support` },
-                  'Credit Card': { cat: 'Credit Card', tasks: adjTasks('Credit Card', totals.ccTasks), pts: adjPts('Credit Card', totals.ccPoints), extra: `${fmtInt(totals.raw.ccPrimary)} primary · ${fmtInt(totals.raw.ccSupp)} supplementary` },
-                  'POS Terminal': { cat: 'POS Terminal', tasks: adjTasks('POS Terminal', totals.posTasks), pts: adjPts('POS Terminal', totals.posPoints), extra: `${fmtInt(totals.raw.posInstall)} install · ${fmtInt(totals.raw.posReplace)} replace · ${fmtInt(Number(totals.raw.extra?.['POS_MAINT']) || Number(totals.raw.posMaint) || 0)} op. support` },
-                  'Merchant Visit': { cat: 'Merchant Visit', tasks: mvTasksEff, pts: adjPts('Merchant Visit', totals.mvPoints), extra: `${fmtInt(mvTasksEff)} field visits logged` },
-                };
-                return catCardOrder.map((catKey) => {
-                  const item = catDataMap[catKey];
-                  if (!item) return null;
-                  const volShare = effTotalTasks > 0 ? Math.round((item.tasks / effTotalTasks) * 100) : 0;
-                  const ptShare = effTotalPts > 0 ? Math.round((item.pts / effTotalPts) * 100) : 0;
-                  const style = CAT_COLORS[item.cat];
-                  const Icon = style.Icon;
-                  const activeFilter = categoryFilter === item.cat;
-                  const isDragging = draggingCat === item.cat;
-                  return (
-                    <motion.div
-                      key={item.cat}
-                      // (3 Dec 2026, speed) the slide animation only while a card is dragged: a layout animation
-                      // measures the whole page after every update, which froze each tap for ~300 ms
-                      layout={draggingCat ? 'position' : false}
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="min-w-0"
+              const catDataMap: Record<string, { cat: KpiViewCategory; tasks: number; pts: number; extra: string }> = {
+                KHQR: { cat: 'KHQR', tasks: adjTasks('KHQR', totals.khqrTasks), pts: adjPts('KHQR', totals.khqrPoints), extra: `${fmtInt(totals.raw.khqrInstall)} new · ${fmtInt(totals.raw.khqrReplace)} replaced · ${fmtInt(totals.khqrMaterials)} QR items` },
+                'Sound Box': { cat: 'Sound Box', tasks: adjTasks('Sound Box', totals.sbTasks), pts: adjPts('Sound Box', totals.sbPoints), extra: `${fmtInt(totals.raw.sbInstall)} install · ${fmtInt(Number(totals.raw.extra?.['SB_MAINTENANCE']) || 0)} maint · ${fmtInt(totals.raw.sbMaint)} op. support` },
+                'Credit Card': { cat: 'Credit Card', tasks: adjTasks('Credit Card', totals.ccTasks), pts: adjPts('Credit Card', totals.ccPoints), extra: `${fmtInt(totals.raw.ccPrimary)} primary · ${fmtInt(totals.raw.ccSupp)} supplementary` },
+                'POS Terminal': { cat: 'POS Terminal', tasks: adjTasks('POS Terminal', totals.posTasks), pts: adjPts('POS Terminal', totals.posPoints), extra: `${fmtInt(totals.raw.posInstall)} install · ${fmtInt(totals.raw.posReplace)} replace · ${fmtInt(Number(totals.raw.extra?.['POS_MAINT']) || Number(totals.raw.posMaint) || 0)} op. support` },
+                'Merchant Visit': { cat: 'Merchant Visit', tasks: mvTasksEff, pts: adjPts('Merchant Visit', totals.mvPoints), extra: `${fmtInt(mvTasksEff)} field visits logged` },
+                'Booth Event': { cat: 'Booth Event', tasks: adjTasks('Booth Event', totals.boothTasks), pts: adjPts('Booth Event', totals.boothPoints), extra: `${fmtInt(totals.boothTasks)} booth ${totals.boothTasks === 1 ? 'day' : 'days'}` },
+              };
+              const visibleItems = catCardOrder
+                .filter((catKey) => !excludedCategories.has(catKey))
+                .map((catKey) => catDataMap[catKey])
+                .filter((x): x is { cat: KpiViewCategory; tasks: number; pts: number; extra: string } => Boolean(x));
+
+              if (visibleItems.length === 0) {
+                return (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-6 px-4 text-center flex flex-col items-center gap-2">
+                    <span className="text-xs text-slate-500">All channels are excluded.</span>
+                    <button
+                      type="button"
+                      onClick={() => setExcludedCategories(new Set())}
+                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
                     >
-                      <div
-                        draggable
-                        onDragStart={(e) => {
-                          didDragCatRef.current = true;
-                          setDraggingCat(item.cat);
-                          e.dataTransfer.effectAllowed = 'move';
-                          e.dataTransfer.setData('text/plain', item.cat);
-                        }}
-                        onDragEnter={(e) => {
-                          e.preventDefault();
-                          if (draggingCat && draggingCat !== item.cat) {
-                            moveCatCard(draggingCat, item.cat);
-                          }
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = 'move';
-                        }}
-                        onDragEnd={() => {
-                          setDraggingCat(null);
-                          window.setTimeout(() => { didDragCatRef.current = false; }, 0);
-                        }}
-                        className="h-full"
+                      Restore all {catCardOrder.length} channels
+                    </button>
+                  </div>
+                );
+              }
+
+              const volShares = allocateShares100(visibleItems.map((it) => it.tasks));
+              const ptShares = allocateShares100(visibleItems.map((it) => it.pts));
+              const xlCols =
+                visibleItems.length >= 6 ? 'xl:grid-cols-6'
+                  : visibleItems.length === 5 ? 'xl:grid-cols-5'
+                    : visibleItems.length === 4 ? 'xl:grid-cols-4'
+                      : visibleItems.length === 3 ? 'xl:grid-cols-3'
+                        : visibleItems.length === 2 ? 'xl:grid-cols-2'
+                          : 'xl:grid-cols-1';
+
+              return (
+                <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 ${xlCols} gap-3`}>
+                  {visibleItems.map((item, idx) => {
+                    const volShare = volShares[idx];
+                    const ptShare = ptShares[idx];
+                    const style = CAT_COLORS[item.cat];
+                    const Icon = style.Icon;
+                    const activeFilter = categoryFilter === item.cat;
+                    const isDragging = draggingCat === item.cat;
+                    return (
+                      <motion.div
+                        key={item.cat}
+                        // (3 Dec 2026, speed) the slide animation only while a card is dragged: a layout animation
+                        // measures the whole page after every update, which froze each tap for ~300 ms
+                        layout={draggingCat ? 'position' : false}
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="min-w-0"
                       >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (didDragCatRef.current) return;
-                          handleCategoryChange(categoryFilter === item.cat ? 'ALL' : item.cat);
-                          setShowSubCategories(true);
-                        }}
-                        title="Click to filter · Drag to reorder"
-                        className={`group w-full h-full text-left rounded-2xl border p-4 transition-all cursor-grab active:cursor-grabbing shadow-2xs hover:shadow-md hover:-translate-y-0.5 bg-white ${
-                          isDragging
-                            ? 'opacity-50 scale-[0.98] border-dashed border-[#002F4A]/50 ring-2 ring-[#002F4A]/15'
-                            : activeFilter
-                              ? 'border-[#1e5b88] ring-2 ring-sky-100'
-                              : 'border-slate-200/90 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <span className="inline-flex items-center gap-1.5 min-w-0">
-                            <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0 -ml-1" aria-hidden />
-                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 truncate">
-                              <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: style.hex }} />
-                              <span className="truncate">{item.cat}</span>
+                        <div
+                          draggable
+                          onDragStart={(e) => {
+                            didDragCatRef.current = true;
+                            setDraggingCat(item.cat);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', item.cat);
+                          }}
+                          onDragEnter={(e) => {
+                            e.preventDefault();
+                            if (draggingCat && draggingCat !== item.cat) {
+                              moveCatCard(draggingCat, item.cat);
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                          }}
+                          onDragEnd={() => {
+                            setDraggingCat(null);
+                            window.setTimeout(() => { didDragCatRef.current = false; }, 0);
+                          }}
+                          className="h-full"
+                        >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (didDragCatRef.current) return;
+                            toggleExcludeCategory(item.cat);
+                          }}
+                          title="Click to exclude · Drag to reorder"
+                          className={`group w-full h-full text-left rounded-2xl border p-3.5 transition-all cursor-pointer active:cursor-grabbing shadow-2xs hover:shadow-md hover:-translate-y-0.5 bg-white ${
+                            isDragging
+                              ? 'opacity-50 scale-[0.98] border-dashed border-[#002F4A]/50 ring-2 ring-[#002F4A]/15'
+                              : activeFilter
+                                ? 'border-[#1e5b88] ring-2 ring-sky-100'
+                                : 'border-slate-200/90 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0 -ml-1" aria-hidden />
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 truncate">
+                                <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: style.hex }} />
+                                <span className="truncate">{item.cat}</span>
+                              </span>
                             </span>
-                          </span>
-                          <span className="font-figure text-xl font-bold text-slate-900 tabular-nums shrink-0">
-                            {isTaskMode ? (
-                              <>{fmtInt(item.tasks)} <span className="text-xs font-medium text-slate-600">tasks</span></>
-                            ) : (
-                              <>{fmtPts(item.pts)} <span className="text-xs font-medium text-slate-600">pts</span></>
-                            )}
-                          </span>
-                        </div>
-                        <div className="flex items-start justify-between gap-2 my-2.5 text-xs">
-                          <div className="text-left min-w-0">
-                            <div className="text-[11px] font-medium text-slate-600">Task volume</div>
-                            <div className="font-semibold text-slate-900 tabular-nums mt-0.5">{fmtInt(item.tasks)} <span className="font-normal text-slate-600">({volShare}%)</span></div>
-                          </div>
-                          <div className="text-right min-w-0">
-                            <div className="text-[11px] font-medium text-slate-600">{isTaskMode ? 'Points earned' : 'Point share'}</div>
-                            <div className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                            <span className="font-figure text-lg 2xl:text-xl font-bold text-slate-900 tabular-nums shrink-0">
                               {isTaskMode ? (
-                                <>{fmtPts(item.pts)} <span className="font-normal text-slate-600">pts ({ptShare}%)</span></>
+                                <>{fmtInt(item.tasks)} <span className="text-xs font-medium text-slate-600">tasks</span></>
                               ) : (
-                                <>{ptShare}% <span className="font-normal text-slate-600">of total</span></>
+                                <>{fmtPts(item.pts)} <span className="text-xs font-medium text-slate-600">pts</span></>
                               )}
+                            </span>
+                          </div>
+                          <div className="flex items-start justify-between gap-2 my-2 text-xs">
+                            <div className="text-left min-w-0">
+                              <div className="text-[11px] font-medium text-slate-600">Task volume</div>
+                              <div className="font-semibold text-slate-900 tabular-nums mt-0.5">{fmtInt(item.tasks)} <span className="font-normal text-slate-600">({volShare}%)</span></div>
+                            </div>
+                            <div className="text-right min-w-0">
+                              <div className="text-[11px] font-medium text-slate-600">{isTaskMode ? 'Points earned' : 'Point share'}</div>
+                              <div className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                                {isTaskMode ? (
+                                  <>{fmtPts(item.pts)} <span className="font-normal text-slate-600">pts ({ptShare}%)</span></>
+                                ) : (
+                                  <>{ptShare}% <span className="font-normal text-slate-600">of total</span></>
+                                )}
+                              </div>
                             </div>
                           </div>
+                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-2.5">
+                            <div className={`h-full rounded-full transition-all duration-300 ${style.bar}`} style={{ width: `${Math.max(4, isTaskMode ? volShare : ptShare)}%` }} />
+                          </div>
+                          <div className="pt-2 border-t border-slate-100 text-[11.5px] font-medium text-slate-700 truncate" title={item.extra}>{item.extra}</div>
+                        </button>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-2.5">
-                          <div className={`h-full rounded-full transition-all duration-300 ${style.bar}`} style={{ width: `${Math.max(4, isTaskMode ? volShare : ptShare)}%` }} />
-                        </div>
-                        <div className="pt-2 border-t border-slate-100 text-[11.5px] font-medium text-slate-700 truncate">{item.extra}</div>
-                      </button>
-                      </div>
-                    </motion.div>
-                  );
-                });
-              })()}
-            </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             <AnimatePresence initial={false}>
               {showSubCategories && (
@@ -7080,7 +7160,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
             </AnimatePresence>
           </div>
         </section>
-  ), [printLamTasks, taskVol, activeSubCategoryCount, backOfficeSubCatCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, excludedSubCatItems, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, rawSubCategoryBreakdown, showSubCategories, subCatActiveOnly, subCatIncludeBackOffice, subCatRankBy, subCatViewMode, subCategoryBreakdown, toggleExcludeSubCat, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posInstallUnits, totals.raw.posMaint, totals.raw.posReplace, totals.raw.posReplaceUnits, totals.raw.sbInstall, totals.raw.sbInstallUnits, totals.raw.sbMaint, totals.raw.sbReplace, totals.raw.sbReplaceUnits, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
+  ), [printLamTasks, taskVol, activeSubCategoryCount, backOfficeSubCatCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, excludedCategories, excludedSubCatItems, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, rawSubCategoryBreakdown, showSubCategories, subCatActiveOnly, subCatIncludeBackOffice, subCatRankBy, subCatViewMode, subCategoryBreakdown, toggleExcludeCategory, toggleExcludeSubCat, totalInSelectedCategory, totals.boothPoints, totals.boothTasks, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posInstallUnits, totals.raw.posMaint, totals.raw.posReplace, totals.raw.posReplaceUnits, totals.raw.sbInstall, totals.raw.sbInstallUnits, totals.raw.sbMaint, totals.raw.sbReplace, totals.raw.sbReplaceUnits, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const top10Section = useMemo(() => (
