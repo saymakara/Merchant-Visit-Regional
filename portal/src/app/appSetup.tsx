@@ -6,6 +6,7 @@ import { todayPP } from '../utils/time';
 import { newRecordId } from '../utils/ids';
 import type { SettingsSubTab } from '../components/SettingsTab';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { IS_REGIONAL } from '../lib/edition';
 import { fetchAuditLogs, StaffAccount } from '../services/supabaseService';
 
 
@@ -64,7 +65,8 @@ export const SimCardTab = lazyTab(() => import('../components/SimCardTab').then(
 export const RequisitionsTab = lazyTab(() => import('../components/RequisitionsTab').then((m) => ({ default: m.RequisitionsTab })), ['requisitions']);
 export const MerchantsCrmTab = lazyTab(() => import('../components/MerchantsCrmTab').then((m) => ({ default: m.MerchantsCrmTab })), ['merchants']);
 export const MerchantHistoryTab = lazyTab(() => import('../components/MerchantHistoryTab').then((m) => ({ default: m.MerchantHistoryTab })), ['merchant_history']);
-export const BranchesTab = lazyTab(() => import('../components/BranchesTab').then((m) => ({ default: m.BranchesTab })), ['branches']);
+export const BranchLocationsTab = lazyTab(() => import('../components/BranchLocationsTab').then((m) => ({ default: m.BranchLocationsTab })), IS_REGIONAL ? ['branches'] : []);
+export const BranchesTab = lazyTab(() => import('../components/BranchesTab').then((m) => ({ default: m.BranchesTab })), IS_REGIONAL ? [] : ['branches']);
 export const StaffAccountsTab = lazyTab(() => import('../components/StaffAccountsTab').then((m) => ({ default: m.StaffAccountsTab })), ['users']);
 export const AuditLogTab = lazyTab(() => import('../components/AuditLogTab').then((m) => ({ default: m.AuditLogTab })), ['audit_log']);
 export const PushConfiguringTab = lazyTab(() => import('../components/PushConfiguringTab').then((m) => ({ default: m.PushConfiguringTab })), ['push_configuring']);

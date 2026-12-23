@@ -396,6 +396,8 @@ interface KpiSeriesBundle {
 }
 
 const summaryCache = new Map<string, KpiDashboardData>();
+/** (23 Dec 2026) after a rule or a branch location is saved: the next read asks the server */
+export const clearKpiSummaryCache = (): void => summaryCache.clear();
 const SESSION_CACHE_PREFIX = 'kpi_summary_slice_v12_';   // (7 Dec 2026) v12: fixed exclusive p_to date boundary on custom ranges
 const SESSION_SERIES_PREFIX = 'kpi_series_cache_v10_';
 let latestSeries: KpiSeriesBundle | null = null;

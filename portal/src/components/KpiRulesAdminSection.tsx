@@ -45,6 +45,8 @@ import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
 import { KpiRegionalGradesCard } from './KpiRegionalGradesCard';
 import { IS_REGIONAL } from '../lib/edition';
+import { DistanceBonusCard } from './DistanceBonusCard';
+import { isDistanceBonusCode } from '../utils/kpiPoints';
 import { hoTaskCode, hoTaskRegion, isHoTaskCode, HO_REGION_LABEL } from '../services/hoSupportService';
 import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 import { ToggleSwitch } from './ToggleSwitch';
@@ -361,6 +363,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         )
         // (5 Dec 2026) Back Office tasks are kept apart: Phnom Penh ones on the Phnom Penh tab, Regional ones on the Regional tab
         .filter((r) => !isHoTaskCode(r.code) || hoTaskRegion(r.code) === region)
+        .filter((r) => !isDistanceBonusCode(r.code))                    // (23 Dec 2026) set in the Distance bonus card
         .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
     // (region: a new list when the region changes, so a sort by points uses that region's points)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -627,6 +630,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     <div className="space-y-5" aria-label="Management KPI and KPI Point Settings">
       {/* ───────────── 1. Booth Event, Standby VIP & Per-Submission Rules ───────────── */}
       {isAdmin && <KpiEventSettingsCard toast={toast} />}
+      {isAdmin && IS_REGIONAL && <DistanceBonusCard toast={toast} />}
 
       {/* (03 Dec 2026) Phnom Penh | Regional: the targets and the KPI Point Matrix below show one region at a time
           (not in the Regional portal: one region) */}

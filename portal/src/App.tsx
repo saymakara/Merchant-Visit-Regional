@@ -108,7 +108,7 @@ import {
 import { WorkflowModal } from './components/WorkflowModal';
 import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerStore';
 import {
-  isNetworkFailure, prefetchTabs, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
+  isNetworkFailure, prefetchTabs, BranchesTab, BranchLocationsTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
   SimCardTab, MerchantVisitTab, PerformanceReportTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
@@ -5358,7 +5358,10 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     />
                   )}
 
-                  {shownTab === 'branches' && (
+                  {IS_REGIONAL && shownTab === 'branches' && isSupabaseConfigured && (
+                    <BranchLocationsTab role={role} theme={theme} triggerToast={triggerToast} />
+                  )}
+                  {!IS_REGIONAL && shownTab === 'branches' && (
                     <BranchesTab
                       branches={controlledBranches}
                       devices={ppScopedDevices}
