@@ -94,6 +94,9 @@ const KIND_CARD_META: Record<
 };
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { IS_REGIONAL } from '../lib/edition';
+import { DistanceCell, DistanceHead, useDistanceRef } from './DistanceCell';
+import { fetchDistanceRef } from '../services/branchDistanceService';
+import { recordKm, type DistanceRef } from '../utils/distance';
 const formatKindSummarySub = (stat?: { total: number; pending: number; approved: number; rejected: number }) => {
   if (!stat || stat.total === 0) return 'No records yet';
   if (IS_REGIONAL) return `${stat.total.toLocaleString()} recorded`;   // (10 Dec 2026) Regional: no approval step
@@ -122,8 +125,10 @@ const DOT = { 'POS Terminal': 'bg-[#184e77]', 'Sound Box': 'bg-[#4F518C]' } as c
 const devType = (e: FieldEvent): 'POS Terminal' | 'Sound Box' => normalizeFieldDeviceType(e.deviceType);
 const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as const;
 // (12 Dec 2026) Regional portal: no Status column (no approval step - every record is simply recorded)
+/** (23 Dec 2026) the distance typed in Settings for the product of this record */
+const farCode = (e: FieldEvent) => (devType(e) === 'Sound Box' ? 'SB_FAR_BONUS' as const : 'POS_FAR_BONUS' as const);
 const GRID = IS_REGIONAL
-  ? 'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_84px]'
+  ? 'grid items-center gap-x-2.5 grid-cols-[28px_32px_90px_minmax(128px,158px)_136px_minmax(170px,1.45fr)_minmax(138px,1.25fr)_minmax(124px,1fr)_94px_72px]'
   : 'grid items-center gap-x-2.5 grid-cols-[32px_34px_96px_158px_150px_minmax(200px,1.45fr)_minmax(160px,1.25fr)_minmax(125px,1fr)_76px_84px]';
 const CACHE_KEY = 'fe_review_cache_v6';
 
@@ -388,6 +393,7 @@ export const FieldReviewTab: React.FC<Props> = ({
   const [reviewedLoading, setReviewedLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   // Regional portal has no approval step and hides the status tabs, so it must show all active recorded entries (including auto-approved ones like POS_INACTIVE)
+  const distRef = useDistanceRef();                                  // (23 Dec 2026) Regional: Distance from branch
   const defaultFilter: Filter = IS_REGIONAL ? 'ALL' : 'PENDING';
   const [filter, setFilter] = useState<Filter>(defaultFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(deviceType || 'ALL');
@@ -877,15 +883,18 @@ export const FieldReviewTab: React.FC<Props> = ({
       .filter((e) => !q || [e.serial, e.oldSerial, e.sourceRecordId, e.mid, e.tid, e.outletName, e.terminalName, e.staffName, e.staffId, e.branchText]
         .some((v) => String(v || '').toLowerCase().includes(q)));
     if (!list.length) return 0;
+    const ref = IS_REGIONAL ? await fetchDistanceRef() : null;
     downloadCsv(`Merchant_App_Review_${typeFilter === 'Sound Box' ? 'Sound_Box' : typeFilter === 'POS Terminal' ? 'POS_Terminal' : 'All'}`,
       ['Record ID', 'Device No', 'Revision', 'Date Sent', 'Recorded At', 'Device Type', 'Record Type', 'Serial', 'Old Serial', 'Old Battery', 'New Battery',
         'MID', 'TID', 'Terminal Name', 'Outlet Name', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Latitude', 'Longitude', 'Warnings',
         // Regional portal: no review step, so no review columns
-        ...(IS_REGIONAL ? [] : ['Status', 'Reviewed By', 'Reviewed At', 'Review Note']), 'Remarks'],
+        ...(IS_REGIONAL ? [] : ['Status', 'Reviewed By', 'Reviewed At', 'Review Note']), 'Remarks',
+        ...(IS_REGIONAL ? ['Distance from Branch (KM)', 'Far from Branch (Distance in Settings)'] : [])],
       list.map((e) => [e.sourceRecordId, e.unitNo, e.revision, csvTime(e.receivedAt), csvTime(e.recordedAt), devType(e), KIND_LABEL[viewKind(e)] || e.kind,
         e.serial, e.oldSerial, e.oldBattery, e.newBattery, e.mid, e.tid, e.terminalName, e.outletName, e.staffId, e.staffName, e.branchText, e.branchId,
         e.latitude, e.longitude, (e.issues || []).map((i) => i.text).join(' | '),
-        ...(IS_REGIONAL ? [] : [STATUS_LABEL[e.status] || e.status, e.reviewedByName, csvTime(e.reviewedAt), e.reviewNote]), e.remarks]));
+        ...(IS_REGIONAL ? [] : [STATUS_LABEL[e.status] || e.status, e.reviewedByName, csvTime(e.reviewedAt), e.reviewNote]), e.remarks,
+        ...(IS_REGIONAL ? ((km, min) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, e), ref?.min_km[farCode(e)]) : [])]));
     return list.length;
   }, [filter, query, inScope, recordTypeFilter, typeFilter, hasDateFilter, effRange.from, effRange.to]);
 
@@ -1485,7 +1494,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden"
         aria-label="Records"
       >
-        <div className="min-w-[1185px]">
+        <div className={IS_REGIONAL ? 'min-w-[1126px]' : 'min-w-[1185px]'}>
           <div
             className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white border-b border-slate-300 text-[11px] font-medium uppercase tracking-wider px-3.5 py-2`}
             role="row"
@@ -1524,6 +1533,7 @@ export const FieldReviewTab: React.FC<Props> = ({
               Status
             </SortBtn>
             )}
+            {IS_REGIONAL && <DistanceHead />}
             <span className="text-right">{IS_REGIONAL ? 'Details' : 'Decision'}</span>
           </div>
 
@@ -1571,6 +1581,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                 <ReviewRow
                   key={e.id}
                   e={e}
+                  distRef={distRef}
                   units={unitCount.get(e.sourceRecordId) || 1}
                   no={pg.start + idx + 1}
                   isAdmin={isAdmin}
@@ -1718,6 +1729,7 @@ const Line: React.FC<{ k: string; children: React.ReactNode; mono?: boolean }> =
 interface RowProps {
   units?: number;
   e: FieldEvent;
+  distRef: DistanceRef | null;
   no: number;
   isAdmin: boolean;
   branches: Branch[];
@@ -1740,6 +1752,7 @@ interface RowProps {
 
 const ReviewRow = memo(function ReviewRow({
   e,
+  distRef,
   units = 1,
   no,
   isAdmin,
@@ -1902,6 +1915,7 @@ const ReviewRow = memo(function ReviewRow({
           </span>
         </span>
         )}
+        {IS_REGIONAL && <DistanceCell distRef={distRef} code={farCode(e)} e={e} />}
         <span className="flex justify-end">
           <button
             type="button"
