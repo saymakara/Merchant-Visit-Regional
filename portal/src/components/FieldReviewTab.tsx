@@ -95,8 +95,8 @@ const KIND_CARD_META: Record<
 import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { IS_REGIONAL } from '../lib/edition';
 import { DistanceCell, DistanceHead, FarFilterButton, useDistanceRef } from './DistanceCell';
-import { fetchDistanceRef } from '../services/branchDistanceService';
-import { recordKm, type DistanceRef } from '../utils/distance';
+import { fetchDistanceRef, knownKm, loadRoadKm } from '../services/branchDistanceService';
+import type { DistanceRef } from '../utils/distance';
 const formatKindSummarySub = (stat?: { total: number; pending: number; approved: number; rejected: number }) => {
   if (!stat || stat.total === 0) return 'No records yet';
   if (IS_REGIONAL) return `${stat.total.toLocaleString()} recorded`;   // (10 Dec 2026) Regional: no approval step
@@ -395,11 +395,19 @@ export const FieldReviewTab: React.FC<Props> = ({
   // Regional portal has no approval step and hides the status tabs, so it must show all active recorded entries (including auto-approved ones like POS_INACTIVE)
   const distRef = useDistanceRef();                                  // (23 Dec 2026) Regional: Distance from branch
   const [farOnly, setFarOnly] = useState(false), farKm = distRef?.min_km[deviceType === 'Sound Box' ? 'SB_FAR_BONUS' : 'POS_FAR_BONUS'];
+  const [roadRead, setRoadRead] = useState(0);                       // the filter: road distances of the records in memory
+  useEffect(() => {
+    if (!farOnly || !distRef || !events) return;
+    let live = true;
+    void loadRoadKm(distRef, events).then(() => { if (live) setRoadRead((n) => n + 1); });
+    return () => { live = false; };
+  }, [farOnly, distRef, events]);
   const farOk = useCallback((e: FieldEvent, ref: DistanceRef | null) => {
     if (!farOnly) return true;
-    const km = recordKm(ref, e), min = ref?.min_km[farCode(e)];
+    const km = knownKm(ref, e), min = ref?.min_km[farCode(e)];
     return km !== null && !!min && km >= min;
-  }, [farOnly]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [farOnly, roadRead]);
   const defaultFilter: Filter = IS_REGIONAL ? 'ALL' : 'PENDING';
   const [filter, setFilter] = useState<Filter>(defaultFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(deviceType || 'ALL');
@@ -888,6 +896,7 @@ export const FieldReviewTab: React.FC<Props> = ({
     const all = hasDateFilter
       ? (await fetchFieldEventsByDateRange(effRange.from || undefined, effRange.to || undefined, filter === 'ALL' ? 'ALL' : filter)) || []
       : await fetchAllFieldEvents(filter === 'ALL' ? 'ALL' : filter);
+    if (ref) await loadRoadKm(ref, all);
     const q = query.trim().toLowerCase();
     const list = all
       .filter(inScope)
@@ -918,7 +927,7 @@ export const FieldReviewTab: React.FC<Props> = ({
         e.serial, e.oldSerial, e.oldBattery, e.newBattery, e.mid, e.tid, e.terminalName, e.outletName, e.staffId, e.staffName, e.branchText, e.branchId,
         e.latitude, e.longitude, (e.issues || []).map((i) => i.text).join(' | '),
         ...(IS_REGIONAL ? [] : [STATUS_LABEL[e.status] || e.status, e.reviewedByName, csvTime(e.reviewedAt), e.reviewNote]), e.remarks,
-        ...(IS_REGIONAL ? ((km, min) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, e), ref?.min_km[farCode(e)]) : [])]));
+        ...(IS_REGIONAL ? ((km, min) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(knownKm(ref, e), ref?.min_km[farCode(e)]) : [])]));
     return list.length;
   }, [filter, query, inScope, recordTypeFilter, typeFilter, hasDateFilter, effRange.from, effRange.to, farOk]);
 

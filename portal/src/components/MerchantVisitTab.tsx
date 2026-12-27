@@ -1,8 +1,8 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { IS_REGIONAL } from '../lib/edition';
 import { DistanceCell, DistanceHead, FarFilterButton, useDistanceRef } from './DistanceCell';
-import { fetchDistanceRef } from '../services/branchDistanceService';
-import { recordKm, type DistanceRef } from '../utils/distance';
+import { fetchDistanceRef, knownKm, loadRoadKm } from '../services/branchDistanceService';
+import type { DistanceRef } from '../utils/distance';
 import { isFresh, markFresh } from '../utils/freshness';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, RefreshCw, ChevronDown, MapPin, Loader2, Send, ClipboardList, Users, Building2, Navigation, PencilLine, Trash2, X } from 'lucide-react';
@@ -160,12 +160,13 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     if (!list.length) return 0;
     const extra = Array.from(new Set(list.flatMap((v) => Object.keys(v.answers)).filter((k) => !SHOWN.has(k.toLowerCase())))).sort();
     const ref = IS_REGIONAL ? await fetchDistanceRef() : null, min = ref?.min_km.KHQR_FAR_BONUS;
+    if (ref) await loadRoadKm(ref, list);
     downloadCsv(`Merchant_Visits_${dateLabel.replace(/\s+/g, '_')}`,
       ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'MID / Account', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan',
         'Latitude', 'Longitude', 'Remarks', 'Telegram', 'Telegram Post', 'Edited'].concat(IS_REGIONAL ? ['Distance from Branch (KM)', min ? `${min} KM or More` : 'Far from Branch'] : [], extra),
       list.map((v) => [v.recordId, csvTime(v.submittedAt), v.activity, v.merchantName, v.mid, v.staffId, v.staffName, v.branchText, v.branchId, v.location, v.khan,
         v.latitude, v.longitude, v.remarks, v.photoLink ? 'Sent' : 'Not confirmed', safeHref(v.photoLink), csvTime(v.editedAt)].concat(
-        IS_REGIONAL ? ((km) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, v)) : [], extra.map((k) => v.answers[k] || ''))));
+        IS_REGIONAL ? ((km) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(knownKm(ref, v)) : [], extra.map((k) => v.answers[k] || ''))));
     return list.length;
   }, [filters, dateLabel]);
 

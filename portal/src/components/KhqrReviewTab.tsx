@@ -41,8 +41,8 @@ import { ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import { FieldScope, isBranchInRegionScope, PHNOM_PENH_BRANCH_CODES, PHNOM_PENH_NAME_REGEX, REGIONAL_KEYWORD_REGEX } from '../utils/fieldScope';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
 import { DistanceCell, DistanceHead, FarFilterButton, useDistanceRef } from './DistanceCell';
-import { fetchDistanceRef } from '../services/branchDistanceService';
-import { recordKm, type DistanceRef } from '../utils/distance';
+import { fetchDistanceRef, knownKm, loadRoadKm } from '../services/branchDistanceService';
+import type { DistanceRef } from '../utils/distance';
 
 /**
  * Phone App Review → KHQR (28 Oct 2026).
@@ -148,12 +148,13 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
       const rows = await collectAll((pg1) => fetchQrEntriesPage({ ...filters, page: pg1, pageSize: 1000 }));
       if (!rows.length) return 0;
       const ref = IS_REGIONAL ? await fetchDistanceRef() : null, min = ref?.min_km.KHQR_FAR_BONUS;
+      if (ref) await loadRoadKm(ref, rows);
       downloadCsv(`KHQR_Entries_${tag}`, ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'Merchant Name (Khmer)', 'MID', 'QR Expected', 'QR Scanned',
         'Failed Attempts', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan', 'Latitude', 'Longitude', 'Photos', 'Remark', 'Telegram', 'Market Coverage Tag',
         ...(IS_REGIONAL ? ['Distance from Branch (KM)', min ? `${min} KM or More` : 'Far from Branch'] : [])],
         rows.map((e) => [e.recordId, csvTime(e.submittedAt), QR_ACTIVITY_LABEL[e.activity] || e.activity, e.merchantName, e.merchantNameKh, e.mid, e.qrExpected,
           e.qrCount, e.failedAttempts, e.staffId, e.staffName, e.branchText, e.branchId, e.location, e.khan, e.latitude, e.longitude, e.photoCount, e.remark, e.telegramLink ? 'Sent' : 'Waiting for confirmation', e.tag,
-          ...(IS_REGIONAL ? ((km) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(recordKm(ref, e)) : [])]));
+          ...(IS_REGIONAL ? ((km) => [km ?? '', km === null || !min ? '' : km >= min ? 'Yes' : 'No'])(knownKm(ref, e)) : [])]));
       return rows.length;
     }
     if (view === 'failed' || view === 'wrong') {
