@@ -17,12 +17,14 @@ import type { ThemeMode, UserRole } from '../types';
 import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
 import {
-  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfReport, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
+  PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfPage, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
   type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
   type PerfHours,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
-import { todayPP } from '../utils/time';
+import { addDaysYmd, todayPP } from '../utils/time';
+import { shareRequest, tabDataById } from '../utils/tabData';
+import { ReportStatus } from './ReportStatus';
 import { usePager } from '../utils/usePager';
 import { downloadXlsx, type XRow, type XSheet } from '../utils/xlsx';
 import { IS_REGIONAL } from '../lib/edition';
@@ -66,6 +68,24 @@ const perfView: { chart: 'day' | 'hour';  periodId: PeriodId; custom: { from: st
 const perfArgs = (p: { from: string; to: string; pfrom: string; pto: string }, branch: string, zoneLead: string, staff: string) =>
   ({ from: p.from, to: p.to, pfrom: p.pfrom, pto: p.pto, branch, zone_lead: zoneLead, staff });
 const perfKey = (a: object) => JSON.stringify(a);
+function keepPerf(key: string, got: { age: number; r: PerfReport }): number {
+  const at = Date.now() - got.age * 1000;
+  perfCache.delete(key); perfCache.set(key, { at, r: got.r });
+  if (perfCache.size > 30) perfCache.delete(perfCache.keys().next().value as string);
+  return at;
+}
+/** The last result of a view, kept in perfCache. This Week / This Month without a result of today: the one of up to 3 days ago (SQL 14). */
+function quickPerf(p: ReturnType<typeof makePeriod>, branch: string, zoneLead: string, staff: string) {
+  const args = perfArgs(p, branch, zoneLead, staff), key = perfKey(args);
+  const prev = p.id !== 'week' && p.id !== 'month' ? [] : [1, 2, 3].map((n) => makePeriod(p.id, undefined, addDaysYmd(p.to, -n)))
+    .filter((x) => x.from === p.from).map((x) => perfArgs(x, branch, zoneLead, staff));
+  return shareRequest(`perf|${key}`, async () => { const got = await fetchPerfPage(args, true, prev); keepPerf(key, got); return got; });
+}
+tabDataById.set('performance_report', () => {   // the pointer is on the menu item: read the view the page will open with
+  const v = perfView, day = todayPP(), custom = v.custom || { from: day, to: day };
+  const p = makePeriod(v.periodId, custom);
+  if (!perfCache.has(perfKey(perfArgs(p, v.branch, v.zoneLead, v.staff)))) quickPerf(p, v.branch, v.zoneLead, v.staff).catch(() => {});
+});
 
 interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string) => void }
 
@@ -79,11 +99,15 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const [staff, setStaff] = useState(perfView.staff);
   const [tab, setTab] = useState<TabId>(perfView.tab);
   const [chartView, setChartView] = useState(perfView.chart);
-  const [data, setData] = useState<PerfReport | null>(() => {
+  const [first] = useState(() => {
     const p = makePeriod(perfView.periodId, perfView.custom || { from: todayPP(), to: todayPP() });
-    return perfCache.get(perfKey(perfArgs(p, perfView.branch, perfView.zoneLead, perfView.staff)))?.r ?? null;
+    const key = perfKey(perfArgs(p, perfView.branch, perfView.zoneLead, perfView.staff)), hit = perfCache.get(key);
+    return hit ? { key, ...hit } : null;
   });
+  const [data, setData] = useState<PerfReport | null>(first?.r ?? null);
+  const [view, setView] = useState<{ key: string; at: number } | null>(first);   // the view the figures on the page belong to
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);   // any read on the way, also a quiet one
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [openBooth, setOpenBooth] = useState<string | null>(null);
@@ -102,31 +126,36 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     const args = perfArgs(period, branch, zoneLead, staff);
     const key = perfKey(args);
     const my = ++seq.current;
-    const apply = (r: PerfReport) => {
-      setData(r);
+    const apply = (r: PerfReport, at: number) => {
+      setData(r); setView({ key, at });
       // (the lists always hold everyone, whatever is chosen)
       setLists({ branches: uniqueSorted(r.branches || []), zoneLeads: uniqueSorted(r.zone_leads || []), 
         people: [...(r.people || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })) });
     };
     const hit = perfCache.get(key);
     if (!fresh && hit) {
-      apply(hit.r); setError(''); setLoading(false);
-      if (Date.now() - hit.at < CACHE_MS) return;
+      apply(hit.r, hit.at); setError(''); setLoading(false);
+      if (Date.now() - hit.at < CACHE_MS) { setBusy(false); return; }
     } else {
       setLoading(true); setError('');
     }
+    setBusy(true);
     try {
-      const r = await fetchPerfReport(args);
-      perfCache.delete(key); perfCache.set(key, { at: Date.now(), r });
-      if (perfCache.size > 30) perfCache.delete(perfCache.keys().next().value as string);
-      if (my === seq.current) apply(r);
+      // (26 Dec 2026) first open of a view: the last result from the database shows at once; an older one is then refreshed,
+      // with the loading line on top until the fresh figures are in
+      let got = !fresh && !hit ? await quickPerf(period, branch, zoneLead, staff) : await fetchPerfPage(args, false);
+      const show = () => { const at = keepPerf(key, got); if (my === seq.current) apply(got.r, at); };
+      show();
+      if (got.age * 1000 >= CACHE_MS && my === seq.current) { got = await fetchPerfPage(args, false); show(); }
     } catch (e: any) {
       if (my === seq.current) setError(String(e?.message || e));
     } finally {
-      if (my === seq.current) setLoading(false);
+      if (my === seq.current) { setLoading(false); setBusy(false); }
     }
   }, [allowed, period, branch, zoneLead, staff]);
   useEffect(() => { void load(); }, [load]);
+
+  const sameView = view?.key === perfKey(perfArgs(period, branch, zoneLead, staff));   // only figures of another view are dimmed
 
   const totals = useMemo(() => {
     const cur: PerfCounts = {}, prev: PerfCounts = {};
@@ -397,12 +426,8 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         </div>
       )}
 
-      {loading && data && (
-        <div className="h-1 -mt-2 rounded-full overflow-hidden bg-slate-200/70 dark:bg-white/10" role="progressbar" aria-label="Loading">
-          <div className="h-full w-1/3 rounded-full bg-[#0B3D5C] dark:bg-[#5cc8ff] animate-[perfbar_1.1s_ease-in-out_infinite]" />
-        </div>
-      )}
-      <div className={`flex flex-col gap-4 transition-opacity duration-200 ${loading && data ? 'opacity-60' : ''}`}>
+      <ReportStatus busy={busy} at={view?.at ?? null} sameView={sameView} muted={muted} />
+      <div className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
       {/* KPI cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3" aria-busy={loading}>
         {CARDS.map((c) => {
@@ -446,14 +471,14 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
+                <YAxis interval={0} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
                 <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
                 <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
-                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28}>
+                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28} animationDuration={350}>
                   {shown.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
                 </Bar>
-                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} />
+                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} animationDuration={350} />
               </ComposedChart>
             )}
           </MeasuredChart>

@@ -262,7 +262,13 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   const [authUsername, setAuthUsername] = useState<string>(() => {
     return getBootSession()?.operatorLabel || '';
   });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  // (26 Dec 2026) kept on this device, so a browser refresh does not open a collapsed sidebar again
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('sidebar.collapsed') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('sidebar.collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* private mode */ }
+  }, [sidebarCollapsed]);
   // (31 Oct 2026, native-like) phone menu state lives in utils/drawerStore: toggling it does not redraw this whole page
   const setMobileDrawerOpen = setDrawerOpen;
 

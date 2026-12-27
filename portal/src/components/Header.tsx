@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   UserRole,
   Branch,
@@ -128,6 +128,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   // (13 Nov 2026) the tapped page is highlighted in the next frame, before the page itself is drawn (see navPending)
   const pendingTab = usePendingTab();
   const navTab = pendingTab ?? activeTab;
+  // (26 Dec 2026) a browser refresh keeps the menu where it was: the scroll position is put back before the first paint
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    try { if (navRef.current) navRef.current.scrollTop = Number(sessionStorage.getItem('sidebar.scroll')) || 0; } catch { /* private mode */ }
+  }, []);
+  const keepNavScroll = (e: React.UIEvent<HTMLElement>) => {
+    try { sessionStorage.setItem('sidebar.scroll', String(Math.round(e.currentTarget.scrollTop))); } catch { /* private mode */ }
+  };
   const navGroups: Array<{
     heading: string;
     items: Array<{
@@ -300,7 +308,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </div>
 
         {/* Modern High-Performance Grouped Navigation (independently scrollable) */}
-        <nav className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-3 px-3 flex flex-col gap-3">
+        <nav ref={isMobileView ? undefined : navRef} onScroll={isMobileView ? undefined : keepNavScroll} className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-3 px-3 flex flex-col gap-3">
           {shownNavGroups.map((group) => (
             <div key={group.heading} className="flex flex-col gap-1">
               <div
