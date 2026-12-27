@@ -21,7 +21,7 @@ import { usePager } from '../utils/usePager';
 import { stampPP, stampSecPP } from '../utils/time';
 import {
   QrActivity, QrAttempt, QrAttemptKind, QrEntry, QrMonthTotal, QrQuery, QrSummary, QR_ACTIVITY_LABEL,
-  deletePhoneRecords, fetchQrAttemptsPage, fetchQrSavedBySessions, fetchQrSharedMids, QrSharedMid, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSummary, subscribeToQrEntries,
+  deletePhoneRecords, fetchQrAttemptsPage, fetchQrSavedBySessions, fetchQrNamesByMids, fetchQrSharedMids, QrSharedMid, fetchQrEntriesPage, fetchQrMonthHistory, fetchQrSummary, subscribeToQrEntries,
 } from '../services/supabaseService';
 import {
   clearKhqrCache, periodRange, attemptsKey, getCachedAttempts, setCachedAttempts, entriesKey, getCachedEntries, setCachedEntries, totalKey, getKnownTotal, setKnownTotal, getCachedSummary, setCachedSummary, getCachedHistory, setCachedHistory, afterKhqrPrefetch, hasCachedShared, getCachedShared, setCachedShared,
@@ -57,7 +57,7 @@ const SPRING = { type: 'spring', stiffness: 500, damping: 32, mass: 0.55 } as co
 const GRID = IS_REGIONAL
   ? 'grid items-center gap-x-2.5 grid-cols-[60px_134px_110px_minmax(130px,1.25fr)_142px_minmax(48px,104px)_36px_minmax(138px,1fr)_minmax(84px,0.7fr)_100px_16px]'
   : 'grid items-center gap-x-3.5 grid-cols-[64px_142px_118px_minmax(175px,1.25fr)_148px_minmax(88px,112px)_44px_minmax(148px,1fr)_minmax(130px,0.9fr)_18px]';
-const LGRID = 'grid items-center gap-x-3 grid-cols-[68px_150px_minmax(130px,1fr)_minmax(100px,0.8fr)_108px_128px_minmax(140px,1fr)_32px_164px]';
+const LGRID = 'grid items-center justify-between gap-x-4 grid-cols-[68px_150px_minmax(130px,200px)_minmax(100px,200px)_118px_minmax(134px,210px)_minmax(134px,210px)_32px_48px]';
 const SMGRID = 'grid items-center gap-x-2.5 grid-cols-[60px_88px_134px_minmax(140px,0.85fr)_48px_minmax(170px,1.1fr)_56px_minmax(280px,2.2fr)_98px_20px]';
 const HGRID = 'grid items-center gap-x-3 grid-cols-[minmax(150px,1.2fr)_90px_120px_120px_110px_110px_110px_110px]';
 
@@ -165,10 +165,12 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
       const saved = new Map<string, string>();
       const sessions = Array.from(new Set(rows.map((r) => r.sessionId).filter(Boolean)));
       for (let i = 0; i < sessions.length; i += 100) (await fetchQrSavedBySessions(sessions.slice(i, i + 100))).forEach((v, k) => saved.set(k, v));
+      const names = scannedNames(rows), mids = Array.from(new Set(rows.filter((r) => !r.expectedName).map((r) => r.expectedMid).filter(Boolean)));
+      for (let i = 0; i < mids.length; i += 100) (await fetchQrNamesByMids(mids.slice(i, i + 100))).forEach((v, k) => names.set(k, v));
       downloadCsv(view === 'wrong' ? `KHQR_Wrong_Scans_${tag}` : `KHQR_Failed_Attempts_${tag}`,
-        ['Date', 'Kind', 'Activity', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Expected MID', 'Scanned MID', 'Scanned Merchant', 'QR Scanned Before', 'Saved Later As'],
+        ['Date', 'Kind', 'Activity', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Expected MID', 'Expected Merchant', 'Scanned MID', 'Scanned Merchant', 'QR Scanned Before', 'Saved Later As'],
         rows.map((r) => [csvTime(r.clientAt || r.receivedAt), r.kind === 'WRONG_SCAN' ? 'Wrong scan' : 'Submit blocked', r.activity ? QR_ACTIVITY_LABEL[r.activity] : '',
-          r.staffId, r.staffName, r.branchText, r.branchId, r.expectedMid, r.gotMid, r.gotName, r.scannedCount, saved.get(r.sessionId) || 'Not saved']));
+          r.staffId, r.staffName, r.branchText, r.branchId, r.expectedMid, r.expectedName || names.get(r.expectedMid) || '', r.gotMid, r.gotName, r.scannedCount, saved.get(r.sessionId) || 'Not saved']));
       return rows.length;
     }
     const sq = search.toLowerCase();
@@ -691,6 +693,9 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
   );
 };
 
+/** Merchant names read from the QR codes scanned in these rows (MID -> name); a saved KHQR entry's name comes first. */
+const scannedNames = (rows: QrAttempt[]) => new Map(rows.filter((r) => r.gotMid && r.gotName).map((r) => [r.gotMid, r.gotName]));
+
 /** (28 Oct 2026) Failed attempts log: every blocked Submit (a QR with another MID), newest first, page by page. */
 const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity: 'ALL' | QrActivity; region: FieldScope; branchId: string; staffId: string; search: string; reloadKey: number;
   kind: QrAttemptKind; isSuper: boolean; toast: (m: string) => void; onDeleted: () => void; active?: boolean }> = ({
@@ -721,12 +726,14 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
       const res = await fetchQrAttemptsPage({ ...params, withSaved: false });
       if (seq !== seqRef.current) return;
       const before = new Map((hit ? hit.rows : []).map((r) => [r.id, r]));
-      const shown = res.rows.map((r) => { const b = before.get(r.id); return b ? { ...r, savedRecordId: b.savedRecordId, savedPending: false } : r; });
+      const shown = res.rows.map((r) => { const b = before.get(r.id); return b ? { ...r, savedRecordId: b.savedRecordId, expectedName: r.expectedName || b.expectedName, savedPending: false } : r; });
       setRows(shown); setTotal(res.total); setErr('');
       setLoading(false);
-      const saved = await fetchQrSavedBySessions(Array.from(new Set(res.rows.map((r) => r.sessionId).filter(Boolean))));
+      const [saved, names] = await Promise.all([fetchQrSavedBySessions(Array.from(new Set(res.rows.map((r) => r.sessionId).filter(Boolean)))),
+        fetchQrNamesByMids(res.rows.filter((r) => !r.expectedName).map((r) => r.expectedMid))]);
+      const scanned = scannedNames(res.rows);
       if (seq !== seqRef.current) return;
-      const merged = res.rows.map((r) => ({ ...r, savedRecordId: saved.get(r.sessionId) || '', savedPending: false }));
+      const merged = res.rows.map((r) => ({ ...r, savedRecordId: saved.get(r.sessionId) || '', expectedName: r.expectedName || names.get(r.expectedMid) || scanned.get(r.expectedMid) || '', savedPending: false }));
       setCachedAttempts(key, { rows: merged, total: res.total });
       setRows(merged);
     } catch (e) {
@@ -789,7 +796,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
           <span>Expected MID</span>
           <span>Wrong MID</span>
           <span className="text-center">QR</span>
-          <span>Entry</span>
+          <span className="text-center" title="Was the KHQR entry saved later in the same scan?">Entry</span>
         </div>
         {err && (
           <div className="p-6 text-center text-sm text-rose-700 bg-rose-50/60">
@@ -799,7 +806,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
         )}
         {rows === null && !err && (
           <div aria-busy="true" aria-label="Loading">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="h-[50px] border-b border-slate-100 px-3.5 flex items-center"><div className="skeleton h-3.5 rounded w-2/3" /></div>)}
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-[62px] border-b border-slate-100 px-3.5 flex items-center"><div className="skeleton h-3.5 rounded w-2/3" /></div>)}
           </div>
         )}
         {rows && rows.length === 0 && !err && (
@@ -807,30 +814,33 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
         )}
         <div data-page-content className={`divide-y divide-slate-200/90 silk-rows table-quiet-body ${loading && rows ? 'is-loading' : ''}`}>
           {(rows || []).slice(0, pg.drawEnd - pg.start).map((a, i) => (
-            <div key={a.id} className={`${LGRID} px-3.5 py-2.5 text-[13px] text-slate-700 ${pick.sel.has(a.id) ? 'bg-sky-50/80' : 'hover:bg-rose-50/50'}`}>
+            <div key={a.id} className={`${LGRID} px-3.5 py-2.5 md:py-3.5 text-[13px] text-slate-700 ${pick.sel.has(a.id) ? 'bg-sky-50/80' : 'hover:bg-rose-50/50'}`}>
               <NoCell className="text-slate-500" onBoxClick={isSuper ? () => pick.toggle(a.id, pageItems[i].rec) : undefined} box={isSuper && <SelectBox checked={pick.sel.has(a.id)} onChange={() => pick.toggle(a.id, pageItems[i].rec)} label={`Select ${what.slice(0, -1)} ${pageItems[i].rec}`} />}>{pg.start + i + 1}</NoCell>
               <span className="tabular-nums whitespace-nowrap" title={a.clientAt ? `On the phone: ${stampSecPP(new Date(a.clientAt))}` : undefined}>{stampSecPP(new Date(a.clientAt || a.receivedAt))}</span>
               <span className="leading-tight min-w-0">
                 <span className="block truncate text-slate-900">{a.staffName || a.staffId}</span>
-                <span className="block text-[11px] text-slate-500 font-mono">{a.staffId}</span>
+                <span className="block mt-1 text-[11px] text-slate-500 font-mono">{a.staffId}</span>
               </span>
               <span className="truncate">{a.branchText || '—'}</span>
               <span className="truncate">{a.activity ? QR_ACTIVITY_LABEL[a.activity] : '—'}</span>
-              <span className="font-mono tabular-nums">{a.expectedMid || '—'}</span>
+              <span className="leading-tight min-w-0">
+                <span className="block font-mono tabular-nums">{a.expectedMid || '—'}</span>
+                {a.expectedName ? <span className="block mt-1 text-[11px] text-slate-500 truncate" title={a.expectedName}>{a.expectedName}</span>
+                  : a.expectedMid && !a.savedPending && <span className="block mt-1 text-[11px] text-slate-400" title="This merchant is not in any saved record">Name not recorded</span>}
+              </span>
               <span className="leading-tight min-w-0">
                 <span className="block font-mono tabular-nums text-rose-700">{a.gotMid || '—'}</span>
-                {a.gotName && <span className="block text-[11px] text-slate-500 truncate">{a.gotName}</span>}
+                {a.gotName && <span className="block mt-1 text-[11px] text-slate-500 truncate">{a.gotName}</span>}
               </span>
               <span className="text-center tabular-nums">{a.scannedCount || '—'}</span>
-              <span>
+              {/* (26 Dec 2026) Yes = saved later in the same scan (its entry number on hover), No = not saved */}
+              <span className="text-center">
                 {a.savedPending ? (
-                  <span className="skeleton inline-block h-5 w-20 rounded-full align-middle" aria-label="Checking" />
+                  <span className="skeleton inline-block h-4 w-8 rounded align-middle" aria-label="Checking" />
                 ) : a.savedRecordId ? (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 font-mono" title={a.kind === 'WRONG_SCAN' ? 'Corrected: the entry was saved later in the same scan' : 'Saved later in the same scan'}>
-                    <CheckCircle2 className="w-3 h-3" /> {a.savedRecordId}
-                  </span>
+                  <span className="text-emerald-700" title={`Saved later in the same scan: ${a.savedRecordId}`}>Yes</span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full border bg-slate-50 text-slate-600 border-slate-200">Not saved</span>
+                  <span className="text-slate-500" title="Not saved in the same scan">No</span>
                 )}
               </span>
             </div>

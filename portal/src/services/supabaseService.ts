@@ -3235,6 +3235,7 @@ export interface QrAttempt {
   branchText: string;
   branchId: string | null;
   expectedMid: string;
+  expectedName: string;       // merchant of the expected MID: kept with the record (SQL 18), else from a KHQR entry saved later
   gotMid: string;
   gotName: string;
   scannedCount: number;
@@ -3292,6 +3293,17 @@ export async function fetchQrSavedBySessions(sessions: string[]): Promise<Map<st
   return saved;
 }
 
+/** (26 Dec 2026) The merchant names of the given MIDs (MID -> name of its newest KHQR entry). A MID that was never saved has no name. */
+export async function fetchQrNamesByMids(mids: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const list = Array.from(new Set(mids.filter(Boolean)));
+  if (!list.length) return names;
+  const { data, error } = await supabase.from('qr_installations').select('mid,merchant_name').in('mid', list)
+    .neq('merchant_name', '').order('submitted_at', { ascending: false }).limit(1000);
+  if (!error) (data || []).forEach((r: any) => { if (r.merchant_name && !names.has(r.mid)) names.set(r.mid, r.merchant_name); });
+  return names;
+}
+
 export async function fetchQrAttemptsPage(p: {
   from?: string | null; to?: string | null; activity?: 'ALL' | QrActivity; region?: FieldScope; branchId?: string; staffId?: string; search?: string; page?: number; pageSize?: number;
   withSaved?: boolean;       // false: return the rows at once and look up 'saved later' separately (fetchQrSavedBySessions)
@@ -3300,7 +3312,7 @@ export async function fetchQrAttemptsPage(p: {
   const pageSize = p.pageSize === 1000 ? 1000 : p.pageSize === 100 ? 100 : 50;   // (1,000: CSV export)
   const page = Math.max(1, p.page || 1);
   const offset = (page - 1) * pageSize;
-  const COLS = 'id,session_id,activity,staff_id,staff_name,branch_text,branch_id,expected_mid,got_mid,got_name,scanned_count,client_at,received_at';
+  const COLS = 'id,session_id,activity,staff_id,staff_name,branch_text,branch_id,expected_mid,expected_name,got_mid,got_name,scanned_count,client_at,received_at';
   const kind = p.kind || 'ALL';
   try {
     const run = (withKind: boolean) => {
@@ -3318,7 +3330,7 @@ export async function fetchQrAttemptsPage(p: {
     const term = cleanSearchTerm(p.search);
     if (term) {
       if (/^\d{4,15}$/.test(term)) q = q.or(`expected_mid.like.%${term}%,got_mid.like.%${term}%,staff_id.eq.${term}`);
-      else q = q.or(`staff_name.ilike.%${term}%,got_name.ilike.%${term}%,branch_text.ilike.%${term}%`);
+      else q = q.or(`staff_name.ilike.%${term}%,got_name.ilike.%${term}%,expected_name.ilike.%${term}%,branch_text.ilike.%${term}%`);
     }
     return q.order('received_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + pageSize - 1);
     };
@@ -3343,6 +3355,7 @@ export async function fetchQrAttemptsPage(p: {
         branchText: r.branch_text || '',
         branchId: r.branch_id ?? null,
         expectedMid: r.expected_mid || '',
+        expectedName: r.expected_name || '',
         gotMid: r.got_mid || '',
         gotName: r.got_name || '',
         scannedCount: Number(r.scanned_count) || 0,
