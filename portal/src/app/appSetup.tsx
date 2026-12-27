@@ -27,7 +27,8 @@ export function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<
   let pending: Promise<{ default: C }> | null = null;
   const once = () => (pending ??= load().then((m) => { loaded = m.default; return m; }, (e) => { pending = null; throw e; }));
   tabLoaders.push(once);
-  if (ids) ids.forEach((id) => tabLoaderById.set(id, once));
+  // (22 Dec 2026) a page made of two lazy parts (Inventory = Product Stock + units list): hovering its menu item loads both
+  if (ids) ids.forEach((id) => { const prev = tabLoaderById.get(id); tabLoaderById.set(id, prev ? () => Promise.all([prev(), once()]) : once); });
   const Lazy = React.lazy(once);
   const Tab = (props: React.ComponentProps<C>) => React.createElement((loaded || Lazy) as React.ComponentType<any>, props);
   return Tab as unknown as C;
@@ -53,6 +54,11 @@ export function prefetchTabs(): void {
   next();
 }
 // Most-visited operational tabs first so background chunk warm-up hits them within ~150ms of Dashboard paint
+// (22 Dec 2026, speed) Inventory, Product Stock and the POS / Sound Box Manage drawer were in the main download (about 285 kB
+// of source) although most visits never open them. They now load on demand, pre-downloaded when idle like every other page.
+export const InventoryTab = lazyTab(() => import('../components/InventoryTab').then((m) => ({ default: m.InventoryTab })), ['inventory_pos', 'inventory_sb']);
+export const ProductStockPage = lazyTab(() => import('../components/MaterialStockPanel').then((m) => ({ default: m.ProductStockPage })), ['inventory_pos', 'inventory_sb']);
+export const WorkflowModal = lazyTab(() => import('../components/WorkflowModal').then((m) => ({ default: m.WorkflowModal })));
 export const KpiPerformanceTab = lazyTab(() => import('../components/KpiPerformanceTab').then((m) => ({ default: m.KpiPerformanceTab })), ['kpi_performance']);
 export const PerformanceReportTab = lazyTab(() => import('../components/PerformanceReportTab').then((m) => ({ default: m.PerformanceReportTab })), ['performance_report']);
 export const BackOfficeKpiTab = lazyTab(() => import('../components/BackOfficeKpiTab').then((m) => ({ default: m.BackOfficeKpiTab })), ['back_office_kpi']);

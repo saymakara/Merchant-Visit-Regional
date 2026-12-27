@@ -46,8 +46,6 @@ import { PipelineBar } from './components/PipelineBar';
 import { KpiCards } from './components/KpiCards';
 import { DashboardTab } from './components/DashboardTab';
 import { APP_NAME, IS_REGIONAL, editionHasTab, editionTitle } from './lib/edition';
-import { InventoryTab } from './components/InventoryTab';
-import { ProductStockPage } from './components/MaterialStockPanel';
 import type { SettingsSubTab } from './components/SettingsTab';
 import { SignInPage } from './components/SignInPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -105,10 +103,9 @@ import {
   saveFullSnapshotToIdb,
 } from './utils/idbStorage';
 // (07 Nov 2026, refactor) shell setup (lazy pages, storage keys, tab lists, session helpers): src/app/appSetup.tsx
-import { WorkflowModal } from './components/WorkflowModal';
 import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerStore';
 import {
-  isNetworkFailure, prefetchTabs, BranchesTab, BranchLocationsTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
+  isNetworkFailure, prefetchTabs, InventoryTab, ProductStockPage, WorkflowModal, BranchesTab, BranchLocationsTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
   SimCardTab, MerchantVisitTab, PerformanceReportTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
@@ -6104,7 +6101,15 @@ type WorkflowHostProps = Omit<React.ComponentProps<typeof WorkflowModal>, 'devic
 const WorkflowDrawerHost: React.FC<WorkflowHostProps> = React.memo(({ deviceBySerialMap, ...rest }) => {
   const { serial, preset } = useWorkflowDrawer();
   const device = serial ? deviceBySerialMap.get(serial) || null : null;
-  return <WorkflowModal {...rest} device={device} isOpen={Boolean(device)} preset={preset} onClose={workflowDrawer.close} />;
+  // (22 Dec 2026, speed) the drawer's code loads on demand: drawn from the first time a unit is opened, then kept (closing still animates)
+  const [used, setUsed] = useState(false);
+  if (device && !used) setUsed(true);
+  if (!used) return null;
+  return (
+    <Suspense fallback={null}>
+      <WorkflowModal {...rest} device={device} isOpen={Boolean(device)} preset={preset} onClose={workflowDrawer.close} />
+    </Suspense>
+  );
 });
 
 export default App;
