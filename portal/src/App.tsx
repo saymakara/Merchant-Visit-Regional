@@ -1641,8 +1641,11 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
               ...(p.merchant_name && !d.merchantName ? { merchantName: p.merchant_name } : {}),
             };
           }
+          // Only a device that really holds this SIM loses it. new_serial is optional, so an empty or missing value must
+          // never match: before, `undefined === undefined` matched every device without a SIM and re-saved all of them.
+          const cur = d.customFields?.simCard;
           if (
-            (d.customFields?.simCard === p.serial || d.customFields?.simCard === p.new_serial) &&
+            cur && (cur === p.serial || (!!p.new_serial && cur === p.new_serial)) &&
             (!targetDevSerial || d.serial.toUpperCase() !== targetDevSerial)
           ) {
             return {
