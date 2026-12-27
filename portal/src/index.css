@@ -1732,3 +1732,10 @@ tbody > tr {
 /* (23 Dec 2026) Performance Report: loading line */
 @keyframes perfbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .animate-\[perfbar_1\.1s_ease-in-out_infinite\] { animation: none; } }
+
+/* (27 Dec 2026) KPI Performance cards on a phone: a line that does not fit wraps instead of being cut off */
+@media (max-width: 767px) {
+  .phone-two .truncate { white-space: normal; overflow: visible; }
+  .phone-two .justify-between:not(:first-child) { flex-wrap: wrap; row-gap: 4px; }
+  .phone-two .justify-between > * { min-width: 0; }
+}
