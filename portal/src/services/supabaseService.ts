@@ -169,6 +169,13 @@ function mapRowToDevice(row: any): Device {
   return hydrateDevicePushFromHistory(mapped);
 }
 
+/** (20 Dec 2026) true when two copies of a unit would write exactly the same row (version and time stamps aside). */
+export function sameDeviceRow(a: Device, b: Device): boolean {
+  const ra = mapDeviceToRow(a), rb = mapDeviceToRow(b);
+  for (const k of ['row_version', 'updated_at', 'created_at']) { delete ra[k]; delete rb[k]; }
+  return JSON.stringify(ra) === JSON.stringify(rb);
+}
+
 /**
  * Maps application Device to Supabase database row format
  */

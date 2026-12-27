@@ -84,7 +84,7 @@ import {
   SIM_BTN_PRIMARY_CLS,
 } from './components/RightDrawerShell';
 import { isSupabaseConfigured } from './lib/supabase';
-import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, deleteHistoricalMerchantsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads, fetchPortalSettings, savePortalSettings } from './services/supabaseService';
+import { fetchDevicesFromSupabase, fetchDevicesChangedSince, sameDeviceRow, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, deleteHistoricalMerchantsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads, fetchPortalSettings, savePortalSettings } from './services/supabaseService';
 import { onPortalSync, emitPortalSync, type SyncDomain, type SyncInfo } from './utils/portalSync';
 import { signOutEverywhere, clearLocalCaches } from './components/AuthGate';
 import {
@@ -322,6 +322,13 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   });
 
   const [devices, setDevices] = useState<Device[]>(() => {
+    // (20 Dec 2026) live database: the stock is NOT started from the browser's localStorage copy. Those copies were never
+    // marked as server copies, so the save watcher re-sent every unit (3,662 identical saves per page load). The saved copy
+    // in IndexedDB (marked as server copies) fills the screen a moment later instead.
+    if (isSupabaseConfigured) {
+      try { localStorage.removeItem(STORAGE_KEY_DEVICES); localStorage.removeItem('crm_pos_devices_v11'); } catch { /* storage blocked */ }
+      return [];
+    }
     try {
       // Purge any legacy benchmark cache
       localStorage.removeItem('crm_pos_devices_v11');
@@ -964,6 +971,12 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
       setServerDeviceTotal(devs.length);
     }
     const allDevs = devs || [];
+    if (devsUnchanged && devs) {
+      // nothing changed on the server, but the screen may still hold other copies of the same units: show the synced ones
+      setDevices((prev) =>
+        prev.length === allDevs.length && prev.every((d) => syncedDevices.current.get(d.serial) === d) ? prev : allDevs
+      );
+    }
     if (!devsUnchanged && devs) {
       if (!stageSummary) {
         setServerDeviceTotal(allDevs.length);
@@ -1392,7 +1405,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
           .catch((err) =>
             console.warn('[IndexedDB Save Devices Warning]', err)
           );
-        try {
+        if (!isSupabaseConfigured) try {
           if (devices.length <= 5000) {
             localStorage.setItem(STORAGE_KEY_DEVICES, JSON.stringify(devices));
           } else {
@@ -1894,7 +1907,17 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   }, [triggerToast, noteSaveFailure, reloadAfterFailure]);
   useEffect(() => {
     if (!isSupabaseConfigured || !serverReady) return;
-    const changed = devices.filter((d) => syncedDevices.current.get(d.serial) !== d && !serverCopies.current.has(d));
+    const candidates = devices.filter((d) => syncedDevices.current.get(d.serial) !== d && !serverCopies.current.has(d));
+    if (!candidates.length) return;
+    // (20 Dec 2026) a new copy with exactly the same saved fields is not a change: it is not sent (no write, no cost), and the
+    // screen is pointed back to the synced copy (which carries the right version for the next real edit)
+    const same = new Map<string, Device>();
+    const changed = candidates.filter((d) => {
+      const prev = syncedDevices.current.get(d.serial);
+      if (prev && sameDeviceRow(prev, d)) { same.set(d.serial, prev); return false; }
+      return true;
+    });
+    if (same.size) setDevices((list) => list.map((d) => (same.get(d.serial) === undefined || same.get(d.serial) === d ? d : same.get(d.serial)!)));
     if (!changed.length) return;
     changed.forEach((d) => syncedDevices.current.set(d.serial, d));
     pushDevices(changed);
