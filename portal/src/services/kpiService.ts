@@ -92,7 +92,10 @@ export function kpiPeriodRange(p: KpiPeriod): { from: string | null; to: string 
 export interface KpiPointRule {
   code: string;
   category: KpiCategory;
+  /** The item name (KPI task). */
   subCategory: string;
+  /** The Sub-Category set by hand; empty = the standard one (utils/kpiGroups). */
+  itemGroup?: string;
   description: string;
   points: number;
   /** (2 Dec 2026) points for Regional staff; null / missing = the same as `points` (Phnom Penh) */
@@ -106,7 +109,7 @@ export interface KpiPointRule {
 }
 
 /** (2 Dec 2026) the targets that can differ for Regional staff */
-export const KPI_REGIONAL_TARGET_KEYS = [
+const KPI_REGIONAL_TARGET_KEYS = [
   'branchDailyTarget', 'branchWeeklyTarget', 'branchMonthlyTarget', 'branchQuarterlyTarget',
   'staffDailyTarget', 'staffWeeklyTarget', 'staffMonthlyTarget', 'staffQuarterlyTarget',
 ] as const;
@@ -286,7 +289,7 @@ export function addExtraCounts(target: KpiRawCounts, src: KpiRawCounts): void {
   for (const [k, n] of Object.entries(src.extra)) t[k] = (t[k] || 0) + (Number(n) || 0);
 }
 
-export interface KpiStaffRaw extends KpiRawCounts {
+interface KpiStaffRaw extends KpiRawCounts {
   staffId: string;
   staffName: string;
   branchId: string;
@@ -306,7 +309,7 @@ export interface KpiTimeBucketRaw extends KpiRawCounts {
   activeStaff: number;
 }
 
-export interface KpiMonthlyStaffRaw extends KpiRawCounts {
+interface KpiMonthlyStaffRaw extends KpiRawCounts {
   month: string;
   staffId: string;
   staffName: string;
@@ -442,7 +445,7 @@ export interface KpiSettingsData {
   targets: KpiTargets;
 }
 
-export const DEFAULT_KPI_RULES: KpiPointRule[] = [
+const DEFAULT_KPI_RULES: KpiPointRule[] = [
   { code: 'POS_INSTALL', category: 'POS Terminal', subCategory: 'POS New Installation', description: 'Approved new POS Terminal installation at merchant (per submission / outlet)', points: 5, unit: 'per submission', active: true, isSystem: true, sortOrder: 10, updatedBy: null, updatedAt: null },
   { code: 'POS_REPLACE', category: 'POS Terminal', subCategory: 'POS Replacement', description: 'Approved POS Terminal replacement (per submission / outlet)', points: 5, unit: 'per submission', active: true, isSystem: true, sortOrder: 20, updatedBy: null, updatedAt: null },
   { code: 'POS_BATTERY', category: 'POS Terminal', subCategory: 'POS Battery Replacement', description: 'Approved POS Terminal battery replacement in the field', points: 3, unit: 'per battery', active: true, isSystem: true, sortOrder: 30, updatedBy: null, updatedAt: null },
@@ -500,7 +503,7 @@ export const DEFAULT_KPI_RULES: KpiPointRule[] = [
   { code: 'MV_QR_API_INSPECTION', category: 'Merchant Visit', subCategory: 'QR API Inspection', description: 'Merchant Visit app: QR API Inspection (also with a POS Terminal / SB Inspection)', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 153, updatedBy: null, updatedAt: null },
 ];
 
-export const DEFAULT_KPI_TARGETS: KpiTargets = {
+const DEFAULT_KPI_TARGETS: KpiTargets = {
   branchDailyTarget: 125,
   branchWeeklyTarget: 625,
   branchMonthlyTarget: 2250,
@@ -530,10 +533,11 @@ export function getCachedKpiSettings(): KpiSettingsData {
   return { rules: DEFAULT_KPI_RULES, targets: DEFAULT_KPI_TARGETS };
 }
 
-export function clearKpiCache(): void {
+function clearKpiCache(): void {
   cachedSettings = null;
   cachedSettingsAt = 0;
   latestSeries = null;
+  savedSeries = null;
   olderDaysCache.clear();
   summaryCache.clear();
   kpiBorn.clear();
@@ -566,7 +570,7 @@ function readStaleAt(): number {
   try { staleAt = Number(sessionStorage.getItem('kpi_stale_at') || 0) || 0; } catch { /* */ }
   return staleAt;
 }
-export function markKpiStale(): void {
+function markKpiStale(): void {
   cachedSettings = null;
   cachedSettingsAt = 0;
   kpiBorn.clear();
@@ -610,6 +614,8 @@ interface KpiDiskCopy { day: string; series: KpiSeriesBundle | string | null; sl
 /** Bumped by clearKpiCache: a save still running for the person who signed out stops. */
 let storageGen = 0;
 let storageChain: Promise<void> = Promise.resolve();
+/** The text of the rows saved last: used again when only the staff figures of a period changed. */
+let savedSeries: { series: KpiSeriesBundle; json: string } | null = null;
 
 function idleSlice(): Promise<void> {
   return new Promise((resolve) => {
@@ -652,8 +658,9 @@ async function writeKpiStorage(): Promise<void> {
   const toDisk = !!owner && !!series && series.dateKey === today && (writeSeries || slices.size > 0);
   if (toDisk) slices.forEach((slice, key) => rememberSlice(key, slice));
   let seriesJson: string | null = null;
-  if (series && (writeSeries || toDisk)) seriesJson = await stringifyInSlices(series);
+  if (series && (writeSeries || toDisk)) seriesJson = savedSeries?.series === series ? savedSeries.json : await stringifyInSlices(series);
   if (gen !== storageGen) return;
+  if (series && seriesJson) savedSeries = { series, json: seriesJson };
   try {
     if (writeSeries && series && seriesJson) sessionStorage.setItem(SESSION_SERIES_PREFIX + series.dateKey, seriesJson);
   } catch { /* ignore quota errors */ }
@@ -724,7 +731,7 @@ export function hydrateKpiFromDisk(owner: string): Promise<boolean> {
   return hydrated;
 }
 
-export const kpiCacheKey = (from: string | null, to: string | null) => `${from || ''}|${to || ''}`;
+const kpiCacheKey = (from: string | null, to: string | null) => `${from || ''}|${to || ''}`;
 
 export const getCachedKpiSummary = (from: string | null, to: string | null): KpiDashboardData | undefined => {
   const key = kpiCacheKey(from, to);
@@ -759,11 +766,14 @@ export const getCachedKpiSummary = (from: string | null, to: string | null): Kpi
   return undefined;
 };
 
-export const setCachedKpiSummary = (from: string | null, to: string | null, d: KpiDashboardData): void => {
+const setCachedKpiSummary = (from: string | null, to: string | null, d: KpiDashboardData): void => {
   const key = kpiCacheKey(from, to);
   summaryCache.set(key, d);
   const hasSeries = (d.daily && d.daily.length > 0) || (d.monthly && d.monthly.length > 0) || (d.dailyStaff && d.dailyStaff.length > 0);
-  if (hasSeries) {
+  // (27 Dec 2026) an answer built on the kept day-by-day rows (staff figures only) brings no new rows: they keep their own
+  // age (before, every change of period made them count as new, past their 15 minutes) and are not saved a second time
+  const sameSeries = latestSeries !== null && latestSeries.dateKey === todayPP() && latestSeries.dailyStaff === d.dailyStaff && latestSeries.daily === d.daily && latestSeries.monthly === d.monthly;
+  if (hasSeries && !sameSeries) {
     latestSeries = {
       dateKey: todayPP(),
       fetchedAt: Date.now(),
@@ -782,7 +792,7 @@ export const setCachedKpiSummary = (from: string | null, to: string | null, d: K
   scheduleKpiStorageFlush();
 };
 
-export function patchCachedKpiRule(rule: KpiPointRule): void {
+function patchCachedKpiRule(rule: KpiPointRule): void {
   if (cachedSettings) {
     const exists = cachedSettings.rules.some((r) => r.code === rule.code);
     const rules = exists
@@ -799,7 +809,7 @@ export function patchCachedKpiRule(rule: KpiPointRule): void {
   });
 }
 
-export function removeCachedKpiRule(code: string): void {
+function removeCachedKpiRule(code: string): void {
   if (cachedSettings) {
     cachedSettings = {
       ...cachedSettings,
@@ -831,7 +841,7 @@ export function removeCachedKpiRule(code: string): void {
   } catch { /* ignore storage errors */ }
 }
 
-export function patchCachedKpiTargets(targets: KpiTargets): void {
+function patchCachedKpiTargets(targets: KpiTargets): void {
   if (cachedSettings) {
     cachedSettings = { ...cachedSettings, targets };
   } else {
@@ -929,6 +939,7 @@ function mapRule(r: any): KpiPointRule {
     code: String(r.code || ''),
     category: (r.category || 'Other') as KpiCategory,
     subCategory: String(r.sub_category || ''),
+    itemGroup: String(r.item_group || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
     pointsRegional: r.points_regional === null || r.points_regional === undefined || r.points_regional === '' ? null : Number(r.points_regional),
@@ -1241,6 +1252,8 @@ export async function saveKpiRuleOnServer(rule: {
   unit: string;
   active: boolean;
   sortOrder?: number;
+  /** Left out: the saved Sub-Category is kept. */
+  itemGroup?: string;
 }): Promise<KpiPointRule> {
   const { data, error } = await supabase.rpc('kpi_save_rule', {
     p: {
@@ -1253,6 +1266,7 @@ export async function saveKpiRuleOnServer(rule: {
       unit: rule.unit,
       active: rule.active,
       sort_order: rule.sortOrder ?? 100,
+      ...(rule.itemGroup !== undefined ? { item_group: rule.itemGroup } : {}),
     },
   });
   if (error) throw new Error(error.message);
@@ -1270,7 +1284,7 @@ export async function deleteKpiRuleOnServer(code: string): Promise<void> {
 }
 
 /** (22 Nov 2026) A Merchant Visit activity that has no KPI task yet (found by Sync). */
-export interface KpiSyncCandidate {
+interface KpiSyncCandidate {
   code: string;
   activity: string;
   subCategory: string;
@@ -1295,7 +1309,7 @@ export interface KpiSyncResult {
   source: KpiSyncSource;
 }
 /** (28 Nov 2026) 'mv' = Merchant Visit activities; 'field' = the POS Terminal and Sound Box forms (migration 20261128_01) */
-export type KpiSyncSource = 'mv' | 'field' | 'all';
+type KpiSyncSource = 'mv' | 'field' | 'all';
 
 /**
  * (22 Nov 2026) Sync KPI tasks from the Merchant Visit app (migration 20261122_02, Super Admin). `apply` false only lists the
@@ -1328,7 +1342,7 @@ export async function syncKpiFromMerchantVisitApp(apply: boolean, includeDeleted
   };
 }
 
-export async function syncKpiFromMerchantVisit(apply: boolean, includeDeleted = false, source: KpiSyncSource = 'mv'): Promise<KpiSyncResult> {
+async function syncKpiFromMerchantVisit(apply: boolean, includeDeleted = false, source: KpiSyncSource = 'mv'): Promise<KpiSyncResult> {
   const p: Record<string, unknown> = { apply, include_deleted: includeDeleted };
   if (source === 'field') p.source = 'field';
   const { data, error } = await supabase.rpc('kpi_sync_from_mv', { p });

@@ -1,5 +1,4 @@
 import { Device } from '../types';
-export const TID_REGEX = /^(?:TID|KHQR)-(\d{3})(\d{2,5})$/;
 
 export interface MidConflictGroup {
   mid: string;

@@ -8,6 +8,7 @@ import type { SettingsSubTab } from '../components/SettingsTab';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { IS_REGIONAL } from '../lib/edition';
 import { fetchAuditLogs, StaffAccount } from '../services/supabaseService';
+import { tabDataById } from '../utils/tabData';
 
 
 /** (31 Oct 2026) True when a save failed because there is no connection (not because the server refused it). */
@@ -17,17 +18,18 @@ export const isNetworkFailure = (err?: string): boolean =>
 
 // (22 Oct 2026, review) Screens other than the Dashboard and Stock Inventory are loaded when first opened, and fetched
 // quietly in the background right after start-up, so the app opens faster and switching tabs is still instant.
-export const tabLoaders: Array<() => Promise<unknown>> = [];
+const tabLoaders: Array<() => Promise<unknown>> = [];
 const tabLoaderById = new Map<string, () => Promise<unknown>>();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>, ids?: string[]) {
+function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>, ids?: string[]) {
   // (7 Nov 2026) one download shared by the background fetch and the screen; once it is here the screen is drawn at once
   // (React.lazy alone showed its loading placeholder for a frame the first time, even when already downloaded - a flicker)
   let loaded: C | null = null;
   let pending: Promise<{ default: C }> | null = null;
   const once = () => (pending ??= load().then((m) => { loaded = m.default; return m; }, (e) => { pending = null; throw e; }));
   tabLoaders.push(once);
-  if (ids) ids.forEach((id) => tabLoaderById.set(id, once));
+  // (22 Dec 2026) a page made of two lazy parts (Inventory = Product Stock + units list): hovering its menu item loads both
+  if (ids) ids.forEach((id) => { const prev = tabLoaderById.get(id); tabLoaderById.set(id, prev ? () => Promise.all([prev(), once()]) : once); });
   const Lazy = React.lazy(once);
   const Tab = (props: React.ComponentProps<C>) => React.createElement((loaded || Lazy) as React.ComponentType<any>, props);
   return Tab as unknown as C;
@@ -35,7 +37,8 @@ export function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<
 /** Pre-downloads a specific tab's static JS chunk on sidebar hover/pointerdown/focus so click is 0ms instant. */
 export function prefetchTabChunk(tabId: string): void {
   const fn = tabLoaderById.get(tabId);
-  if (fn) void fn().catch(() => {});
+  // (26 Dec 2026) the Performance Report also reads its last result, so it is there when the page opens
+  if (fn) void fn().then(() => tabDataById.get(tabId)?.()).catch(() => {});
 }
 export function prefetchTabs(): void {
   // (24 Nov 2026, speed) Preload only static JS chunks in fast idle batches (most-used tabs first) so switching
@@ -53,6 +56,11 @@ export function prefetchTabs(): void {
   next();
 }
 // Most-visited operational tabs first so background chunk warm-up hits them within ~150ms of Dashboard paint
+// (22 Dec 2026, speed) Inventory, Product Stock and the POS / Sound Box Manage drawer were in the main download (about 285 kB
+// of source) although most visits never open them. They now load on demand, pre-downloaded when idle like every other page.
+export const InventoryTab = lazyTab(() => import('../components/InventoryTab').then((m) => ({ default: m.InventoryTab })), ['inventory_pos', 'inventory_sb']);
+export const ProductStockPage = lazyTab(() => import('../components/MaterialStockPanel').then((m) => ({ default: m.ProductStockPage })), ['inventory_pos', 'inventory_sb']);
+export const WorkflowModal = lazyTab(() => import('../components/WorkflowModal').then((m) => ({ default: m.WorkflowModal })));
 export const KpiPerformanceTab = lazyTab(() => import('../components/KpiPerformanceTab').then((m) => ({ default: m.KpiPerformanceTab })), ['kpi_performance']);
 export const PerformanceReportTab = lazyTab(() => import('../components/PerformanceReportTab').then((m) => ({ default: m.PerformanceReportTab })), ['performance_report']);
 export const BackOfficeKpiTab = lazyTab(() => import('../components/BackOfficeKpiTab').then((m) => ({ default: m.BackOfficeKpiTab })), ['back_office_kpi']);
@@ -96,7 +104,6 @@ export const cacheHydrated: Promise<void> = new Promise<void>((resolve) => { mar
 // SIM, field events, audit) is fetched only then, so it no longer competes with the stock list for the network and the
 // database while the Dashboard is getting ready
 export let markStockLoaded: () => void = () => {};
-export const stockLoaded: Promise<void> = new Promise<void>((resolve) => { markStockLoaded = resolve; });
 export type DeviceLoad = { list: Device[] | null; delta?: boolean; unchanged?: boolean };
 
 export const STORAGE_KEY_DEVICES = 'crm_pos_devices_v20';
@@ -214,7 +221,7 @@ export const getInitialAuthSession = (): StoredAuthSession | null => {
 export const INITIAL_WEBHOOK_EVENTS: MobileWebhookEvent[] = [];
 
 /** Whole months between two YYYY-MM-DD dates (0 when a date is missing). */
-export const monthsBetween = (from?: string, to?: string): number => {
+const monthsBetween = (from?: string, to?: string): number => {
   const a = /^(\d{4})-(\d{2})-(\d{2})/.exec(from || ''); const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(to || '');
   if (!a || !b) return 0;
   const m = (+b[1] - +a[1]) * 12 + (+b[2] - +a[2]) - (+b[3] < +a[3] ? 1 : 0);

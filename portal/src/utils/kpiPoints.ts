@@ -31,6 +31,10 @@ export function rulePts(map: Map<string, KpiPointRule>, code: string): number {
   return r && r.active ? r.points : 0;
 }
 
+/** Tasks of a rule family in `extra`, e.g. every POS Operational Support request type ('POS_OP_'). */
+export const sumExtra = (extra: Record<string, number> | undefined, prefix: string): number =>
+  Object.entries(extra || {}).reduce((n, [code, v]) => (code.startsWith(prefix) ? n + (Number(v) || 0) : n), 0);
+
 /** `splitBooth`: Booth Event is its own category (KPI Performance) instead of a part of Merchant Visit (Dashboard). */
 export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointRule>, opts?: { splitBooth?: boolean }): ComputedPoints {
   const posTasks = c.posInstall + c.posReplace + c.posBattery;
@@ -216,7 +220,7 @@ export function subtractRawCounts(a: KpiRawCounts, b: KpiRawCounts): KpiRawCount
 }
 
 /** Two point results added together. */
-export function addComputedPoints(a: ComputedPoints, b: ComputedPoints): ComputedPoints {
+function addComputedPoints(a: ComputedPoints, b: ComputedPoints): ComputedPoints {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
     posTasks: a.posTasks + b.posTasks, posPoints: r2(a.posPoints + b.posPoints),

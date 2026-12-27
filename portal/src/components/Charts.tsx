@@ -812,7 +812,7 @@ export interface CrossChannelDayPoint {
   dayOfWeek?: string;
 }
 
-export const VELOCITY_CALENDAR_COLORS = {
+const VELOCITY_CALENDAR_COLORS = {
   weekendLight: '#64748b',
   weekendDark: '#94a3b8',
   holidayLight: '#d97706',

@@ -3,7 +3,7 @@
  * they choose to reveal it; admins see it in full. Flagged for compliance review: who may see merchant phone numbers.
  */
 import { UserRole } from '../types';
-export function maskPhone(phone: string | null | undefined): string {
+function maskPhone(phone: string | null | undefined): string {
   const p = String(phone || '').trim();
   if (!p) return '—';
   const d = p.replace(/\D/g, '');

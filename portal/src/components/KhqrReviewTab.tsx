@@ -996,7 +996,7 @@ const SharedMidTable: React.FC<{ rows: QrSharedMid[] | null; periodLabel: string
 };
 
 /* (7 Nov 2026) Edit: the merchant, MID, type and place of a KHQR entry (the scanned QR themselves stay as scanned). */
-export function qrEditFields(e: QrEntry): EditField[] {
+function qrEditFields(e: QrEntry): EditField[] {
   return [
     { key: 'activity', label: 'Type', value: e.activity, options: ['NEW_INSTALLATION', 'QR_REPLACEMENT'], hint: 'NEW_INSTALLATION = New Installation · QR_REPLACEMENT = QR Replacement' },
     { key: 'merchant_name', label: 'Merchant name', value: e.merchantName },

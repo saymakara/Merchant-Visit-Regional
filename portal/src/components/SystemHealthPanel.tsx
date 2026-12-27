@@ -43,7 +43,7 @@ const Kpi: React.FC<{ title: string; value: string; hint: string; lv: Level }> =
   );
 };
 
-export const SystemHealthPanel: React.FC = () => {
+const SystemHealthPanel: React.FC = () => {
   const [snap, setSnap] = useState<PerfSnapshot>(() => getPerfSnapshot());
   const [copied, setCopied] = useState(false);
   useEffect(() => {

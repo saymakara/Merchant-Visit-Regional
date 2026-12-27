@@ -85,15 +85,6 @@ export const BusyLabel: React.FC<{ busy: boolean; children: React.ReactNode }> =
   <>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{children}</>
 );
 
-export const Kpi: React.FC<{ icon: React.ElementType; label: string; value: number | string | undefined; sub?: string; tone?: 'bad' }> = ({ icon: Icon, label, value, sub, tone }) => (
-  <div className="rounded-2xl bg-white border border-slate-200/90 px-4 py-3.5 shadow-2xs min-w-0">
-    <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide">
-      <Icon className="w-4 h-4 text-[#002F4A]" aria-hidden />{label}
-    </div>
-    <div className={`mt-1.5 text-2xl font-bold tabular-nums ${tone === 'bad' ? 'text-rose-700' : 'text-slate-700'}`}>{value === undefined ? '—' : typeof value === 'number' ? value.toLocaleString() : value}</div>
-    {sub && <div className="mt-0.5 text-xs text-slate-500 truncate" title={sub}>{sub}</div>}
-  </div>
-);
 
 /** "Not set up yet" notice when the migration has not been applied. */
 export const MaterialsSetupNotice: React.FC = () => (

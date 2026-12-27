@@ -146,7 +146,7 @@ export function resolveStaffFromDirectory(
   return normalized;
 }
 
-export interface StaffDirectoryLookupResult {
+interface StaffDirectoryLookupResult {
   found: boolean;
   user?: User;
   resolvedName: string;
@@ -165,7 +165,7 @@ export interface StaffDirectoryLookupResult {
  * 5. Username / contact / label
  * 6. Branch staff lists from Branch definitions
  */
-export function lookupStaffInDirectory(
+function lookupStaffInDirectory(
   rawStaff?: string | null,
   users?: User[] | null,
   branches?: Branch[] | null

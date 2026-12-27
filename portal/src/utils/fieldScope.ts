@@ -190,9 +190,9 @@ export function getControlledBranches(
   });
 }
 
-export const STAFF_LOCATION_KEY = 'staff_locations_map_v1';
+const STAFF_LOCATION_KEY = 'staff_locations_map_v1';
 
-export function loadStaffLocationOverrides(): Record<string, string> {
+function loadStaffLocationOverrides(): Record<string, string> {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STAFF_LOCATION_KEY) : null;
     if (!raw) return {};
@@ -214,12 +214,12 @@ export interface DirectoryStaffLike {
 const SYSTEM_PLACEHOLDER_STAFF_RE =
   /^(?:-|—|unassigned|n\/?a|none|null|unknown|system|system\s*admin|admin|hq|head\s*office|branch\s*staff|assigned\s*branch\s*staff|staff)$/i;
 
-export function isSystemPlaceholderStaff(raw?: string | null): boolean {
+function isSystemPlaceholderStaff(raw?: string | null): boolean {
   const s = String(raw || '').trim();
   return !s || SYSTEM_PLACEHOLDER_STAFF_RE.test(s);
 }
 
-export interface PpDirectoryMemberRef {
+interface PpDirectoryMemberRef {
   empId: string;
   name: string;
   branchId: string;

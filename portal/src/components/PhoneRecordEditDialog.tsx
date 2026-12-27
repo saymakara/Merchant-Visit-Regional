@@ -24,7 +24,7 @@ export interface EditField {
 const txt = (v: unknown) => (v == null ? '' : String(v));
 
 /** The changes object the database function expects, from the fields whose value changed. */
-export function buildChanges(fields: EditField[], values: Record<string, string>): Record<string, unknown> {
+function buildChanges(fields: EditField[], values: Record<string, string>): Record<string, unknown> {
   const out: Record<string, any> = {};
   const changed = fields.filter((f) => !f.locked && txt(values[f.key]).trim() !== txt(f.value).trim());
   changed.forEach((f) => {

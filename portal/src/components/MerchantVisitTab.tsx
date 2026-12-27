@@ -447,7 +447,7 @@ const VISIT_ACTIVITIES = ['Account Opening', 'QR Merchant Onboarding', 'Declined
   'KHQR in Good Condition', 'Key Merchant Visit', 'PaySound / Alert Telegram', 'On-site ATM Location', 'Bring Document to Merchant',
   'Market Coverage', 'Review Giant QR', 'Gasoline KHQR Logo', 'Payway Inspection', 'Return & Terminate QR', 'QR Refreshment', 'Add Dual CCY', 'QR API Inspection', 'Booth Event', 'Standby VIP Merchant', 'Delivery Merchant Credit Card'];   // (4 Dec 2026) + Delivery Merchant Credit Card (MV 4.13, Credit Card tab)   // (20 Nov 2026) + Return & Terminate QR (an app activity since 3.98)
 const DAY_TYPES = ['Full Day', 'Half Day'];   // (19 Nov 2026) Booth Event / Standby VIP: counted on the KPI as Full Day / Half Day
-export function visitEditFields(v: MvVisit): EditField[] {
+function visitEditFields(v: MvVisit): EditField[] {
   const a: Record<string, string> = { ...v.answers };
   if (!('Remarks' in a)) a.Remarks = v.remarks || '';
   const keys = Object.keys(a).sort((x, y) => { const i = VISIT_ORDER.indexOf(x), j = VISIT_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });

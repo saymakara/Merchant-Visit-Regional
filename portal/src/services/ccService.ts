@@ -13,8 +13,8 @@ export type CcReview = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'NO_REVIEW';
 export type CcFilter = CcReview | 'WAITING_DOCS';
 export type CcDocStatus = 'WAITING' | 'RECEIVED' | null;
 
-export interface CcSupplementary { full_name?: string; marital?: string; account?: string; email?: string }
-export interface CcHistoryItem { at: string; action: string; by?: string; reason?: string; note?: string; was?: string }
+interface CcSupplementary { full_name?: string; marital?: string; account?: string; email?: string }
+interface CcHistoryItem { at: string; action: string; by?: string; reason?: string; note?: string; was?: string }
 export interface CcEntry {
   id: number;
   recordId: string;
@@ -125,6 +125,21 @@ export function fetchCcCounts(from: string | null, to: string | null, maxAgeMs =
   const k = `${from || ''}|${to || ''}`;
   return shared('C' + k, maxAgeMs, () => countsCache.get(k), () => fetchCcCountsNow(from, to));
 }
+/**
+ * (27 Dec 2026, fewer calls) The number waiting for Head Office review (menu number). Every counts answer brings it, whatever
+ * its dates, so one that is recent or on its way is used; the database is asked only when there is none.
+ */
+export async function fetchCcPendingAll(maxAgeMs: number): Promise<number | null> {
+  let newest: CcCounts | null = null, at = 0;
+  countsCache.forEach((v, k) => { const b = born.get('C' + k) || 0; if (b > at) { at = b; newest = v; } });
+  if (newest && Date.now() - at < liveMaxAge(maxAgeMs)) return (newest as CcCounts).pendingAll;
+  for (const [k, p] of inflight) {
+    if (k[0] !== 'C') continue;
+    const c = await (p as Promise<CcCounts | null>).catch(() => null);
+    if (c) return c.pendingAll;
+  }
+  return (await fetchCcCounts(null, null, maxAgeMs))?.pendingAll ?? null;
+}
 async function fetchCcCountsNow(from: string | null, to: string | null): Promise<CcCounts | null> {
   const { data, error } = await supabase.rpc('cc_counts', { p_from: from, p_to: to });
   if (error) throw new Error(error.message);
@@ -190,7 +205,7 @@ export function patchCachedCcEntry(recordId: string, next: Partial<CcEntry>): vo
 }
 export function clearCcCache(): void { listCache.clear(); countsCache.clear(); born.clear(); lastPrefetch = 0; }
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
-export function markCcStale(): void { born.clear(); lastPrefetch = 0; }
+function markCcStale(): void { born.clear(); lastPrefetch = 0; }
 registerPortalCacheInvalidator(['cc'], markCcStale);
 
 /** Warms the default Credit Card view (all time, all entries, page 1) and counts in the background so opening the tab is 0ms. */

@@ -59,7 +59,7 @@ const REVIEW_TABS: {
   { v: 'REJECTED', label: 'Rejected', Icon: XCircle, accentColor: 'text-rose-600', badgeTone: 'bg-rose-50 text-rose-700 border-rose-200' },
   { v: 'NO_REVIEW', label: 'Not onboarded', Icon: MinusCircle, accentColor: 'text-slate-400', badgeTone: 'bg-slate-100 text-slate-600 border-slate-200' },
 ];
-export const CC_REJECT_REASONS = ['Adverse CBC record', 'Incorrect account number', 'Customer details do not match ID',
+const CC_REJECT_REASONS = ['Adverse CBC record', 'Incorrect account number', 'Customer details do not match ID',
   'Missing or unclear documents', 'Credit limit not approved', 'Other'];
 const GRID = 'grid items-center gap-x-4 grid-cols-[68px_165px_minmax(185px,1fr)_110px_120px_minmax(205px,1.25fr)_145px_24px]';
 const fmt = (iso: string | null) => (iso ? stampPP(new Date(iso)) : '—');
@@ -841,7 +841,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
 };
 
 /* (7 Nov 2026) Edit: the customer's details and each supplementary card (cards are corrected, not added or removed). */
-export function ccEditFields(e: CcEntry): EditField[] {
+function ccEditFields(e: CcEntry): EditField[] {
   const suppOnly = e.requestType === 'Add Supplementary Only';
   const out: EditField[] = [];
   if (!suppOnly) out.push({ key: 'card_status', label: 'Card status', value: e.cardStatus, options: ['Onboarded Successfully', 'Onboarding Failed'], section: 'Customer' });

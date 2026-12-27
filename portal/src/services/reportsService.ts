@@ -30,11 +30,11 @@ export type PerfKey =
   | `mv:${string}`;   // one Merchant Visit activity, e.g. 'mv:QR Refreshment'
 export type PerfCounts = Partial<Record<PerfKey, number>>;
 
-export interface PerfStaff {
+interface PerfStaff {
   id: string; name: string; branch: string; supervisor: string | null; active: boolean; zone_lead: string | null;
   cur: PerfCounts; prev: PerfCounts;
 }
-export interface PerfBoothMember { id: string; name: string; branch: string; hours: string; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number }
+interface PerfBoothMember { id: string; name: string; branch: string; hours: string; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number }
 export interface PerfBooth {
   tag: string; name: string; owner: string; day: string; staff: number;
   qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number;
@@ -55,6 +55,15 @@ export interface PerfReport {
 
 export function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; zone_lead?: string; staff?: string }): Promise<PerfReport> {
   return call<PerfReport>('perf_report', { p: args });
+}
+
+/** quick = the last result of this view, if there is one, with its age in seconds; otherwise fresh figures (age 0).
+ *  prev: this view as it was on the days before, used only when quick finds nothing of today. Without SQL 14: the call used before. */
+export async function fetchPerfPage(args: Parameters<typeof fetchPerfReport>[0], quick: boolean, prev: object[] = []): Promise<{ age: number; r: PerfReport }> {
+  try { return await call('perf_page', { p: quick && prev.length ? { ...args, quick, prev } : { ...args, quick } }); } catch (e: any) {
+    if (String(e?.message || '') !== NOT_READY) throw e;
+    return { age: 0, r: await fetchPerfReport(args) };
+  }
 }
 
 /** Total Activities by hour of submission (Phnom Penh time), for the people and dates of an open report.

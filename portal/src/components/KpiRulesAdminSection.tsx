@@ -1,6 +1,7 @@
 import React, { memo, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useSort, SortTh } from '../utils/sort';
+import { compareKpiRules, kpiSubCategory, standardSubCategory } from '../utils/kpiGroups';
 import {
   Settings2,
   Target,
@@ -53,7 +54,7 @@ import { ToggleSwitch } from './ToggleSwitch';
 import { getCambodiaHoliday, getMonthWorkDaysSummary } from '../utils/cambodiaHolidays';
 import { todayPP } from '../utils/time';
 
-export const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
+const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
   'POS Terminal': { hex: '#184e77', badge: 'bg-[#184e77]/10 text-[#184e77] border-[#184e77]/20 font-semibold', bar: 'bg-[#184e77]', dot: 'bg-[#184e77]', Icon: Cpu },
   'Sound Box': { hex: '#4F518C', badge: 'bg-[#4F518C]/10 text-[#4F518C] border-[#4F518C]/20', bar: 'bg-[#4F518C]', dot: 'bg-[#4F518C]', Icon: Volume2 },
   KHQR: { hex: '#1e6091', badge: 'bg-[#1e6091]/10 text-[#1e6091] border-[#1e6091]/20', bar: 'bg-[#1e6091]', dot: 'bg-[#1e6091]', Icon: QrCode },
@@ -63,7 +64,7 @@ export const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: 
 };
 
 /** The KPI rule code of a Merchant Visit activity, as the server counts it: "Account Opening" -> MV_ACCOUNT_OPENING. */
-export const mvCodeOf = (activity: string): string =>
+const mvCodeOf = (activity: string): string =>
   ('MV_' + (activity.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'OTHER')).slice(0, 40);
 
 const NF_PTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });   // supports 2-decimal weights like 0.78
@@ -84,7 +85,7 @@ interface KpiRuleRowProps {
   rule: KpiPointRule;
   index: number;
   isAdmin: boolean;
-  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null) => Promise<void>;
+  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null, nextGroup?: string) => Promise<void>;
   onRequestDelete: (r: KpiPointRule) => void;
   savingCode: string | null;
   deletingCode: string | null;
@@ -126,6 +127,12 @@ const KpiRuleRow = memo(function KpiRuleRow({
   const regValid = regTrim === '' || (!isNaN(Number(regTrim)) && Number(regTrim) >= 0);
   const regChanged = regValid && regTrim !== regSaved && !(regTrim !== '' && regSaved !== '' && Number(regTrim) === Number(regSaved));
 
+  const group = kpiSubCategory(rule);
+  const [groupDraft, setGroupDraft] = useState(group);
+  useEffect(() => {
+    setGroupDraft(group);
+  }, [group]);
+
   const isBackOffice = isHoTaskCode(rule.code);
   const catStyle = isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
   const CatIcon = catStyle.Icon;
@@ -133,7 +140,18 @@ const KpiRuleRow = memo(function KpiRuleRow({
   const ptsChanged = draft.trim() !== '' && Number(draft) !== basePts && !isNaN(Number(draft));
   // (5 Dec 2026) a Back Office task belongs to one region (its own tab): its points are edited as they are, never as a Regional override
   const isReg = !IS_REGIONAL && region === 'REG' && !isBackOffice;
-  const changed = isReg ? regChanged : ptsChanged;
+  const amountChanged = isReg ? regChanged : ptsChanged;
+  // emptied, or the standard name typed again: back to the standard sub-category
+  const nextGroup = groupDraft.trim().replace(/\s+/g, ' ') || standardSubCategory(rule);
+  const groupChanged = nextGroup !== group;
+  const changed = amountChanged || groupChanged;
+  const save = () => {
+    const g = groupChanged ? (nextGroup === standardSubCategory(rule) ? '' : nextGroup) : undefined;
+    if (!amountChanged) return onSaveRule(rule, undefined, undefined, undefined, g);   // only the sub-category: the points stay as saved
+    if (isReg) return onSaveRule(rule, undefined, undefined, regTrim === '' ? null : Math.max(0, Number(regTrim)), g);
+    const pts = Math.max(0, Number(draft) || 0);
+    return onSaveRule(rule, pts, undefined, singlePts ? pts : undefined, g);
+  };
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
   return (
@@ -147,8 +165,27 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
       </td>
+      <td className="py-2.5 px-3.5 whitespace-nowrap">
+        {isAdmin ? (
+          <input
+            list="kpi-sub-categories"
+            maxLength={60}
+            aria-label={`Sub-Category for ${rule.subCategory}`}
+            value={groupDraft}
+            disabled={busy}
+            onChange={(e) => setGroupDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && changed) void save();
+              if (e.key === 'Escape') setGroupDraft(group);
+            }}
+            className="w-48 -ml-2 px-2 py-1 text-slate-700 rounded-lg border border-slate-200 bg-white focus:ring-1 focus:ring-[#002F4A] outline-none"
+          />
+        ) : (
+          group
+        )}
+      </td>
       <td className="py-2.5 px-3.5 leading-tight">
-        <div className="text-slate-900" title={rule.code}>
+        <div className="text-slate-900 2xl:whitespace-nowrap" title={rule.code}>
           {rule.subCategory}
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
@@ -234,11 +271,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
             <button
               type="button"
               disabled={busy || !changed}
-              onClick={() => isReg
-                ? onSaveRule(rule, undefined, undefined, regTrim === '' ? null : Math.max(0, Number(regTrim)))
-                : singlePts
-                ? onSaveRule(rule, Math.max(0, Number(draft) || 0), undefined, Math.max(0, Number(draft) || 0))
-                : onSaveRule(rule, Math.max(0, Number(draft) || 0))}
+              onClick={save}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition border ${
                 changed ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]' : 'bg-slate-100 text-slate-400 border-transparent cursor-default'
               }`}
@@ -292,6 +325,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [newCode, setNewCode] = useState('');
   const [newCat, setNewCat] = useState<KpiCategory>('POS Terminal');
   const [newSub, setNewSub] = useState('');
+  const [newGroup, setNewGroup] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPts, setNewPts] = useState('5');
   const [newUnit, setNewUnit] = useState('per task');
@@ -364,7 +398,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         // (5 Dec 2026) Back Office tasks are kept apart: Phnom Penh ones on the Phnom Penh tab, Regional ones on the Regional tab
         .filter((r) => !isHoTaskCode(r.code) || hoTaskRegion(r.code) === region)
         .filter((r) => !isDistanceBonusCode(r.code))                    // (23 Dec 2026) set in the Distance bonus card
-        .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
+        .sort(compareKpiRules),
     // (region: a new list when the region changes, so a sort by points uses that region's points)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rules, catFilter, region]
@@ -372,6 +406,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
     category: (r) => (isHoTaskCode(r.code) ? 'Back Office' : r.category),
+    group: kpiSubCategory,
     subCategory: (r) => r.subCategory,
     description: (r) => r.description,
     unit: (r) => r.unit,
@@ -379,7 +414,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     status: (r) => (r.active ? 'Active' : 'Inactive'),
   });
 
-  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null) => {
+  const subCategories = useMemo(() => [...new Set(rules.map(kpiSubCategory))].sort((a, b) => a.localeCompare(b)), [rules]);
+
+  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null, nextGroup?: string) => {
     setSavingCode(r.code);
     try {
       const saved = await saveKpiRuleOnServer({
@@ -392,6 +429,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         unit: r.unit,
         active: nextActive !== undefined ? nextActive : r.active,
         sortOrder: r.sortOrder,
+        itemGroup: nextGroup,
       });
       onRuleSaved(saved);
       if (saved.active && saved.points > 0) {
@@ -488,7 +526,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const handleAddRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCode.trim() || !newSub.trim()) {
-      toast('Enter both a Task Code and Sub-Category name.');
+      toast('Enter both a Task Code and an Item name.');
       return;
     }
     if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub, region))) {
@@ -506,11 +544,13 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         unit: newUnit.trim() || 'per task',
         active: true,
         sortOrder: 200,
+        itemGroup: newGroup.trim(),
       });
       onRuleSaved(saved);
       setShowAdd(false);
       setNewCode('');
       setNewSub('');
+      setNewGroup('');
       setNewDesc('');
       setNewBo(false);
       toast(`Added KPI task "${saved.subCategory}" (${saved.points} pts)`);
@@ -1102,8 +1142,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
         {isAdmin && showAdd && (
           <div className="p-4 border-b border-slate-200 bg-slate-50/70">
-            <form onSubmit={handleAddRule} className={newBo ? 'block' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end'}>
-              <label className="sm:col-span-2 lg:col-span-6 flex items-start gap-2 text-xs text-slate-700 cursor-pointer" data-kpi-bo-toggle>
+            <form onSubmit={handleAddRule} className={newBo ? 'block' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 items-end'}>
+              <label className="sm:col-span-2 lg:col-span-7 flex items-start gap-2 text-xs text-slate-700 cursor-pointer" data-kpi-bo-toggle>
                 <input
                   type="checkbox"
                   checked={newBo}
@@ -1149,7 +1189,18 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Sub-Category / Task Name</label>
+                <label className="block text-[11px] text-slate-600 mb-1">Sub-Category</label>
+                <input
+                  list="kpi-sub-categories"
+                  maxLength={60}
+                  value={newGroup}
+                  onChange={(e) => setNewGroup(e.target.value)}
+                  placeholder="Choose or type"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-600 mb-1">Item Name</label>
                 <input
                   value={newSub}
                   onChange={(e) => {
@@ -1213,13 +1264,17 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           </div>
         )}
 
+        <datalist id="kpi-sub-categories">
+          {subCategories.map((g) => <option key={g} value={g} />)}
+        </datalist>
         <div className="overflow-x-auto overflow-y-hidden min-h-[380px] transition-all">
-          <table className="w-full text-left border-collapse min-w-[900px]">
+          <table className="w-full text-left border-collapse min-w-[1040px]">
             <thead>
               <tr className="glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
                 <th className="py-2.5 px-3.5 text-right w-12">No.</th>
                 <SortTh k="category" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Category</SortTh>
-                <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Sub-Category / KPI Task</SortTh>
+                <SortTh k="group" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Sub-Category</SortTh>
+                <SortTh k="subCategory" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Items</SortTh>
                 <SortTh k="description" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Verification &amp; Source Rule</SortTh>
                 <SortTh k="unit" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Unit</SortTh>
                 <SortTh k="points" sort={ruleSort} onSort={toggleRuleSort} align="right" className="py-2.5 px-3.5 text-right whitespace-nowrap">

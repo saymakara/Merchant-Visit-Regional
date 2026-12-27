@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { IS_REGIONAL } from '../lib/edition';
 import { isFresh, markFresh, clearFresh } from '../utils/freshness';
 import { formatProfessionalError } from '../utils/errorLogger';
 import { emitPortalSync, registerPortalCacheInvalidator } from '../utils/portalSync';
@@ -33,7 +34,7 @@ export const kitMaterials = (g: DeviceGroup) => MATERIALS.filter((m) => m.device
 export const deviceGroup = (type: string): DeviceGroup => (type === 'Sound Box' ? 'SB' : 'POS');
 
 /** A SIM number in its standard form ("096 555 0142"), or '' when it is not a valid number. Same rule as the database. */
-export function normSim(raw: string): string {
+function normSim(raw: string): string {
   let d = String(raw || '').replace(/\D/g, '');
   if (d.startsWith('855') && d.length >= 11) d = '0' + d.slice(3);
   if (!/^0\d{8,9}$/.test(d)) return '';
@@ -111,7 +112,7 @@ export function clearMaterialsCache(): void {
 
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
 // Requests already on their way may hold the earlier figures, so they are not shared any more.
-export function markMaterialsStale(): void {
+function markMaterialsStale(): void {
   inflightSerialPages.clear();
   inflightStatusCounts.clear();
   inflightBalances = null;
@@ -242,11 +243,14 @@ export async function fetchSerialStatusCounts(code: MaterialCode | MaterialCode[
   }
   // Wait briefly if a full page query for the exact same group/branch is already in-flight so we can reuse its derived counts.
   const fullPageKey = `${codeKey}||${branchId || ''}||1|1000`;
-  if (!force && inflightSerialPages.has(fullPageKey)) {
+  if (inflightSerialPages.has(fullPageKey)) {
     try {
+      const before = cachedStatusCounts.get(k);
       await inflightSerialPages.get(fullPageKey);
-      if (cachedStatusCounts.has(k) && isFresh('mat:counts:' + k, 90000)) {
-        return { ...cachedStatusCounts.get(k)! };
+      const now = cachedStatusCounts.get(k);
+      // (24 Dec 2026) also after a change: the list being read again gives the new counts, so 7 more requests are not needed
+      if (now && (force ? now !== before : isFresh('mat:counts:' + k, 90000))) {
+        return { ...now };
       }
     } catch { /* fall through to counts query */ }
   }
@@ -300,7 +304,7 @@ export async function fetchLost(codes: MaterialCode[], status?: LostItem['status
 }
 /** Open lost items per product page and SIM (menu numbers). */
 export async function fetchOpenLostCounts(force = false): Promise<{ pos: number; sb: number; sim: number }> {
-  if (!isSupabaseConfigured) return { pos: 0, sb: 0, sim: 0 };
+  if (IS_REGIONAL || !isSupabaseConfigured) return { pos: 0, sb: 0, sim: 0 };   // (27 Dec 2026) no stock in the Regional portal
   if (!force && cachedOpenLostCounts && isFresh('mat:open_lost', 45000)) {
     return cachedOpenLostCounts;
   }

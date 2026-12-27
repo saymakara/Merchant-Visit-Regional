@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import {
   Search, RefreshCw, Loader2, PackagePlus, PencilLine, CreditCard, FileSpreadsheet,
@@ -31,7 +31,7 @@ import {
 import { buildPpDirectoryScope } from '../utils/fieldScope';
 import { getCachedStaff, onStaffList } from '../services/staffCache';
 import { useMvStaff } from '../services/mvStaffService';
-import { onPortalSync } from '../utils/portalSync';
+import { createRefreshScheduler, onPortalSync } from '../utils/portalSync';
 import type { StaffAccount } from '../services/supabaseService';
 
 /**
@@ -55,7 +55,7 @@ const SIM_STATUS_DISPLAY: Record<SerialStatus, string> = {
   FAULTY: 'Faulty',
   WRITTEN_OFF: 'Written Off',
 };
-export type HardwareFilter = 'ALL' | 'POS' | 'SOUND_BOX' | 'UNASSIGNED';
+type HardwareFilter = 'ALL' | 'POS' | 'SOUND_BOX' | 'UNASSIGNED';
 
 const EmptyDash: React.FC = () => (
   <span className="text-slate-300 dark:text-slate-600 font-mono select-none" aria-hidden="true">&mdash;</span>
@@ -190,34 +190,35 @@ const SimCardTabComponent: React.FC<{
     } finally { if (!silent) setLoading(false); }
   }, [status, branchId, search]);
 
+  // (24 Dec 2026) one list read per change (it was two), and the counts come from that list when it holds every SIM card
+  const silentNext = useRef(false);
+  useEffect(() => {
+    const silent = silentNext.current;
+    silentNext.current = false;
+    load(countsKey > 0, silent);
+  }, [load, countsKey]);
   useEffect(() => {
     let alive = true;
     fetchSerialStatusCounts('SIM', branchId || undefined, countsKey > 0).then((c) => { if (alive) { if (!branchId) simCountsCache = c; setCounts(c); } }).catch(() => {});
     return () => { alive = false; };
   }, [branchId, countsKey]);
-
-  useEffect(() => { load(countsKey > 0); }, [load, countsKey]);
   const changed = () => { setCountsKey((k) => k + 1); onLostChanged?.(); };
 
   useEffect(() => {
-    let timer = 0;
-    const handleSync = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        void load(true, true);
-        setCountsKey((k) => k + 1);
-      }, 350);
-    };
-    window.addEventListener('materials-updated', handleSync);
-    window.addEventListener('sim-card-updated', handleSync);
-    const unsubSync = onPortalSync(['materials', 'devices'], handleSync);
+    const again = () => { silentNext.current = true; setCountsKey((k) => k + 1); };
+    // others' changes: the first one at once, then at most every 30 s; the person's own change as before
+    const refresh = createRefreshScheduler(again, { delayMs: 350, minGapMs: 30_000 });
+    const onOwn = () => refresh.trigger({ local: true });
+    window.addEventListener('materials-updated', onOwn);
+    window.addEventListener('sim-card-updated', onOwn);
+    const unsubSync = onPortalSync(['materials', 'devices'], (_changed, info) => refresh.trigger(info));
     return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('materials-updated', handleSync);
-      window.removeEventListener('sim-card-updated', handleSync);
+      refresh.dispose();
+      window.removeEventListener('materials-updated', onOwn);
+      window.removeEventListener('sim-card-updated', onOwn);
       unsubSync();
     };
-  }, [load]);
+  }, []);
 
   const handleSaveSim = async (payload: {
     serial: string;

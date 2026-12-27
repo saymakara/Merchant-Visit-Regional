@@ -4,6 +4,7 @@ import { normalizeMid } from '../utils/display';
 import { IS_REGIONAL } from '../lib/edition';
 import { reportCaughtError } from '../utils/errorLogger';
 import { isFresh, markFresh, clearFresh, setLiveSync } from '../utils/freshness';
+import { channelStatus, setFeedLive } from '../utils/liveChannel';
 import { getCachedDevicePage, setCachedDevicePage, makeDevicePageKey, clearInventoryCache } from './inventoryCache';
 import { FieldScope, PHNOM_PENH_BRANCH_CODE_LIST, countPendingFieldEventsScoped } from '../utils/fieldScope';
 import {
@@ -167,6 +168,13 @@ function mapRowToDevice(row: any): Device {
     rowVersion: typeof row.row_version === 'number' ? row.row_version : Number(row.row_version) || undefined,
   };
   return hydrateDevicePushFromHistory(mapped);
+}
+
+/** (20 Dec 2026) true when two copies of a unit would write exactly the same row (version and time stamps aside). */
+export function sameDeviceRow(a: Device, b: Device): boolean {
+  const ra = mapDeviceToRow(a), rb = mapDeviceToRow(b);
+  for (const k of ['row_version', 'updated_at', 'created_at']) { delete ra[k]; delete rb[k]; }
+  return JSON.stringify(ra) === JSON.stringify(rb);
 }
 
 /**
@@ -391,6 +399,7 @@ export async function fetchDeviceStageCountsFromSupabase(
   branchId?: string
 ): Promise<DeviceStageSummary | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return createEmptyStageSummary();   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (hasEarly('stage:' + (branchId && branchId !== 'ALL' ? branchId : ''))) { const e = await takeEarly<any>('stage:' + (branchId && branchId !== 'ALL' ? branchId : '')); if (e) return e; }   // (25 Nov 2026) started at sign-in
   const normalizedBranch = branchId && branchId !== 'ALL' ? branchId : null;
 
@@ -539,7 +548,7 @@ export async function fetchPosBatterySummary(
   warningMonths = 21,
   force = false
 ): Promise<PosBatterySummary | null> {
-  if (!isSupabaseConfigured || posBatteryRpcSupported === false) return null;
+  if (IS_REGIONAL || !isSupabaseConfigured || posBatteryRpcSupported === false) return null;
   const key = posBatteryCacheKey(branchIds, lifespanMonths, warningMonths);
   const mem = posBatteryMemCache.get(key);
   if (!force && mem && Date.now() - mem.at < 45_000) return mem.data;
@@ -705,6 +714,7 @@ export function clearConfiguringCache(): void {
  */
 export async function fetchConfiguringDevicesFromSupabase(force = false): Promise<Device[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (!force && configuringCache && isFresh('devices:configuring', 45000)) {
     return configuringCache;
   }
@@ -944,6 +954,7 @@ export async function fetchDevicesFromSupabase(
   onFirstPage?: (rows: Device[], total: number) => void
 ): Promise<Device[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   const safeLimit = Math.max(100, Math.min(limit, 1000));
   // (31 Oct 2026, speed) read by serial ranges: the database returns where each page of 1,000 starts, then every page is a
   // direct index read (~3 ms) instead of OFFSET (up to 0.6 s for the last pages). Before migration 14: the OFFSET way below.
@@ -1045,6 +1056,7 @@ export async function countDevicesOnServer(): Promise<number | null> {
 
 export async function fetchRequisitionsFromSupabase(limit = 1000, offset = 0): Promise<Requisition[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (limit === 1000 && offset === 0 && hasEarly('req')) { const e = await takeEarly<any>('req'); if (e) return e; }   // (25 Nov 2026) started at sign-in
   const safeLimit = Math.max(100, Math.min(limit, 1000));
   try {
@@ -1108,6 +1120,7 @@ export async function fetchHistoricalMerchantsFromSupabase(
   offset = 0
 ): Promise<HistoricalMerchantRecord[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (limit === 1000 && offset === 0 && hasEarly('hist')) { const e = await takeEarly<any>('hist'); if (e) return e; }   // (25 Nov 2026) started at sign-in
   try {
     const res = await fetchPaginatedRows('historical_merchants', 'record_id', {
@@ -1185,7 +1198,7 @@ export function subscribeToRealtimeChanges(
   }
 ): () => void {
   if (!isSupabaseConfigured) return () => {};
-  let dropped = false;
+  let closed = false;
   const channel = supabase
     .channel(channelName('inventory_realtime_feed'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, (payload) => {
@@ -1210,15 +1223,11 @@ export function subscribeToRealtimeChanges(
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'historical_merchants' }, (payload) => {
       if (payload.new && (payload.new as any).record_id) extra?.onHistoryInsert?.(mapRowToHistory(payload.new));
     })
-    .subscribe((status) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') dropped = true;
-      else if (status === 'SUBSCRIBED' && dropped) {
-        dropped = false;
-        extra?.onReconnect?.();
-      }
-    });
+    .subscribe(channelStatus({ onLive: (on) => { if (!closed) setFeedLive(on); }, onBack: () => { if (!closed) extra?.onReconnect?.(); } }));
 
   return () => {
+    closed = true;
+    setFeedLive(null);
     supabase.removeChannel(channel);
   };
 }
@@ -1854,23 +1863,25 @@ function mapFieldEvent(r: any): FieldEvent {
 }
 
 let cachedBranchRegions: Record<string, string> | null = null;
+/** The reading of the whole branch list now on its way, if any. */
+let branchListRead: Promise<unknown> | null = null;
 
 export const getCachedBranchRegions = (): Record<string, string> | null => cachedBranchRegions;
 
 export async function fetchBranchRegions(): Promise<Record<string, string>> {
   if (cachedBranchRegions) return cachedBranchRegions;
+  if (branchListRead) { await branchListRead; if (cachedBranchRegions) return cachedBranchRegions; }   // (27 Dec 2026) the full list on its way brings them
   return shareInflight('branchRegions', readBranchRegions);           // (25 Nov 2026) one read when asked twice at once
+}
+function keepBranchRegions(rows: any[]): Record<string, string> {
+  cachedBranchRegions = Object.fromEntries(rows.map((b) => [String(b.id), String(b.region || '')]));
+  return cachedBranchRegions;
 }
 async function readBranchRegions(): Promise<Record<string, string>> {
   try {
     const { data, error } = await supabase.from('branches').select('id,region').limit(1000);
     if (error) throw error;
-    const m: Record<string, string> = {};
-    (data || []).forEach((b: any) => {
-      m[String(b.id)] = String(b.region || '');
-    });
-    cachedBranchRegions = m;
-    return m;
+    return keepBranchRegions(data || []);
   } catch (err) {
     await reportCaughtError('fetchBranchRegions', err, { showPopup: false });
     return {};
@@ -2111,6 +2122,24 @@ export async function countPendingFieldEvents(): Promise<number | null> {
 }
 
 let pendingGroupsRpcSupported: boolean | null = null;
+// (24 Dec 2026) the page opening, the branch list arriving and an approval ask for the same groups within a moment: they
+// share one read. Any change of the records empties it, so a count after a change always asks the database.
+const PENDING_GROUPS_SHARE_MS = 5000;
+let pendingGroups: { at: number; p: Promise<{ data: any; error: any }> } | null = null;
+registerPortalCacheInvalidator(['field'], () => { pendingGroups = null; });
+function readPendingGroups(): Promise<{ data: any; error: any }> {
+  if (pendingGroups && Date.now() - pendingGroups.at < PENDING_GROUPS_SHARE_MS) return pendingGroups.p;
+  const entry = {
+    at: Date.now(),
+    p: Promise.resolve(supabase.rpc('pending_field_event_groups')).then(({ data, error }) => {
+      if (error && pendingGroups === entry) pendingGroups = null;       // a failed read is never shared
+      return { data, error };
+    }),
+  };
+  entry.p.catch(() => { if (pendingGroups === entry) pendingGroups = null; });
+  pendingGroups = entry;
+  return entry.p;
+}
 
 /**
  * Waiting records per device type (badges of the Merchant App Review sub-menus).
@@ -2119,7 +2148,7 @@ let pendingGroupsRpcSupported: boolean | null = null;
 /** (25 Nov 2026) The raw waiting-record groups (null when they could not be read) - read once at sign-in, used by the
  *  first count of the app (countPendingFieldEventsByType). */
 export async function fetchPendingFieldEventGroups(): Promise<Array<Record<string, any>> | null> {
-  if (!isSupabaseConfigured || pendingGroupsRpcSupported === false) return null;
+  if (IS_REGIONAL || !isSupabaseConfigured || pendingGroupsRpcSupported === false) return null;
   const { data, error } = await supabase.rpc('pending_field_event_groups');
   return !error && Array.isArray(data) ? (data as Array<Record<string, any>>) : null;
 }
@@ -2155,7 +2184,7 @@ export async function countPendingFieldEventsByType(
     if (pendingGroupsRpcSupported !== false) {
       // (25 Nov 2026) the first count after sign-in uses the groups read at the sign-in tap (see startEarly in AuthGate)
       const early = await takeEarly<Array<Record<string, any>>>('pendgroups');
-      const { data: grpData, error: grpErr } = early ? { data: early, error: null } : await supabase.rpc('pending_field_event_groups');
+      const { data: grpData, error: grpErr } = early ? { data: early, error: null } : await readPendingGroups();
       if (!grpErr && Array.isArray(grpData)) {
         pendingGroupsRpcSupported = true;
         const targets = (grpData as Array<Record<string, any>>).map((r) => ({
@@ -2711,25 +2740,71 @@ export async function fetchMonthlyInstallFieldEvents(
   return task;
 }
 
-export function subscribeToFieldEvents(
-  onChange: (e: FieldEvent) => void,
-  opts: { onDelete?: (id: number) => void; onStatus?: (live: boolean) => void } = {}
-): () => void {
-  if (!isSupabaseConfigured) return () => {};
-  const channel = supabase
-    .channel(channelName('field_events_feed'))
+/**
+ * (24 Dec 2026) One shared live feed for phone records and Credit Card entries. Each screen used to open its own channel
+ * for the same table (2-3 per open portal), and the database checks every change once per channel. The channel opens with
+ * the first listener and closes shortly after the last one leaves (so changing page does not close and reopen it).
+ */
+interface RecordListener {
+  /** Any change of the table - called before the screens, so that their saved copies are emptied first. */
+  onTable?: (table: 'field_events' | 'cc_entries') => void;
+  onChange?: (e: FieldEvent) => void;
+  onDelete?: (id: number) => void;
+  onStatus?: (live: boolean) => void;
+  onBack?: () => void;
+}
+const recordListeners = new Set<RecordListener>();
+let recordChannel: ReturnType<typeof supabase.channel> | null = null;
+let recordLive = false;
+let recordCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function openRecordFeed(): void {
+  const each = (fn: (l: RecordListener) => void) => Array.from(recordListeners).forEach((l) => {
+    try { fn(l); } catch (err) { console.warn('[record feed]', err); }    // one screen's error never stops the others
+  });
+  const ch = supabase
+    .channel(channelName('portal_records_feed'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cc_entries' }, () => each((l) => l.onTable?.('cc_entries')))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'field_events' }, (payload) => {
+      each((l) => l.onTable?.('field_events'));
       if (payload.eventType === 'DELETE') {                              // (26 Nov 2026) a deleted record leaves the list at once
         const id = Number((payload.old as any)?.id);
-        if (id && opts.onDelete) opts.onDelete(id);
+        if (id) each((l) => l.onDelete?.(id));
         return;
       }
-      if (payload.new && (payload.new as any).id) onChange(mapFieldEvent(payload.new));
-    })
-    .subscribe((status) => { if (opts.onStatus) opts.onStatus(status === 'SUBSCRIBED'); });
+      if (payload.new && (payload.new as any).id) each((l) => l.onChange?.(mapFieldEvent(payload.new)));
+    });
+  recordChannel = ch;
+  ch.subscribe(channelStatus({
+    onLive: (on) => { if (recordChannel === ch) { recordLive = on; each((l) => l.onStatus?.(on)); } },
+    onBack: () => { if (recordChannel === ch) each((l) => l.onBack?.()); },
+  }));
+}
+
+function joinRecordFeed(listener: RecordListener): () => void {
+  recordListeners.add(listener);
+  if (recordCloseTimer) { clearTimeout(recordCloseTimer); recordCloseTimer = null; }
+  if (!recordChannel) openRecordFeed();
+  else if (recordLive) queueMicrotask(() => { if (recordLive && recordListeners.has(listener)) listener.onStatus?.(true); });
   return () => {
-    supabase.removeChannel(channel);
+    if (!recordListeners.delete(listener) || recordListeners.size > 0 || recordCloseTimer) return;
+    recordCloseTimer = setTimeout(() => {
+      recordCloseTimer = null;
+      if (recordListeners.size > 0 || !recordChannel) return;
+      const ch = recordChannel;
+      recordChannel = null;
+      recordLive = false;
+      supabase.removeChannel(ch);
+    }, 2000);
   };
+}
+
+export function subscribeToFieldEvents(
+  onChange: (e: FieldEvent) => void,
+  opts: { onDelete?: (id: number) => void; onStatus?: (live: boolean) => void; onBack?: () => void } = {}
+): () => void {
+  if (!isSupabaseConfigured) return () => {};
+  return joinRecordFeed({ onChange, ...opts });
 }
 
 export async function recheckFieldEvent(id: number, branchId?: string): Promise<FieldIssue[]> {
@@ -3414,14 +3489,18 @@ export async function fetchBranchesFromSupabase(
   const safeLimit = Math.max(1, Math.min(limit, 1000));
   const safeOffset = Math.max(0, offset);
   try {
-    const { data, error } = await supabase
-      .from('branches')
-      .select('id,code,name,region,active')
-      .order('id')
-      .limit(safeLimit)
-      .range(safeOffset, safeOffset + safeLimit - 1);
-    if (error) throw error;
-    return (data || [])
+    const read = (cols: string) => supabase.from('branches').select(cols).order('id').limit(safeLimit).range(safeOffset, safeOffset + safeLimit - 1);
+    const all = (async () => {
+      const { data, error } = await read('id,code,name,region,active');
+      if (error) throw error;
+      const rows = (data || []) as any[];
+      if (safeOffset === 0 && rows.length > 0 && rows.length < safeLimit) keepBranchRegions(rows);   // the whole list (closed branches too)
+      return rows;
+    })();
+    const waiting = all.catch(() => null).finally(() => { if (branchListRead === waiting) branchListRead = null; });
+    if (safeOffset === 0) branchListRead = waiting;
+    const data = await all;
+    return data
       .filter((b: any) => b.active !== false)
       .map((b: any) => ({
         id: String(b.id),
@@ -3664,6 +3743,7 @@ export function subscribeToAllPortalChanges(): () => void {
   };
 
   let broadcastReady = false;
+  let closed = false;
   const broadcastCh = supabase
     .channel('portal_live_broadcast_v1', {
       config: {
@@ -3675,9 +3755,11 @@ export function subscribeToAllPortalChanges(): () => void {
       if (!p || p.sender === getPortalTabId() || !Array.isArray(p.domains)) return;
       emitRemote(p.domains as SyncDomain[]);
     })
-    .subscribe((status) => {
-      broadcastReady = status === 'SUBSCRIBED';
-    });
+    .subscribe(channelStatus({
+      onLive: (on) => { broadcastReady = on; },
+      // after a longer break: set-up, stock and task changes announced meanwhile were missed. Open screens read theirs once.
+      onBack: (downMs) => { if (!closed && downMs >= 60_000) emitRemote(['settings', 'branches', 'staff', 'materials', 'cc', 'qr', 'mv', 'ho', 'kpi', 'kpicfg', 'audit']); },
+    }));
 
   registerPortalBroadcastSender((domains) => {
     if (!broadcastReady) return;
@@ -3693,18 +3775,19 @@ export function subscribeToAllPortalChanges(): () => void {
   // (8 Dec 2026) Keep Postgres CDC strictly to low-volume live operational tables in supabase_realtime
   // (devices & requisitions are subscribed by subscribeToRealtimeChanges). All portal-side config,
   // material, branch, staff, and KPI edits sync across tabs via zero-DB-CPU portal_live_broadcast_v1 above.
-  const cdcCh = supabase
-    .channel(channelName('portal_cdc_feed'))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'cc_entries' }, () => emitRemote(['cc', 'kpi']))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'field_events' }, () => emitRemote(['field', 'kpi']))
-    .subscribe((status) => { setLiveSync(status === 'SUBSCRIBED'); });   // (26 Nov 2026) copies stay valid while this feed is live
+  const leaveRecordFeed = joinRecordFeed({
+    onTable: (table) => emitRemote([table === 'cc_entries' ? 'cc' : 'field', 'kpi']),
+    onStatus: setLiveSync,                                              // (26 Nov 2026) copies stay valid while this feed is live
+    onBack: () => emitRemote(['cc', 'field', 'kpi']),                   // changes made during the break were missed: read once
+  });
 
   return () => {
+    closed = true;
     setLiveSync(false);
     broadcastReady = false;
     registerPortalBroadcastSender(null);
     supabase.removeChannel(broadcastCh);
-    supabase.removeChannel(cdcCh);
+    leaveRecordFeed();
   };
 }
 

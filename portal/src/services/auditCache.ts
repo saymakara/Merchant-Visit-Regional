@@ -14,7 +14,7 @@ const MAX_KEYS = 12;
 const key = (limit: number, offset: number) => `${limit}:${offset}`;
 
 let lastPrefetchAt = 0;
-export const clearAuditCache = () => { pages.clear(); lastPrefetchAt = 0; };
+const clearAuditCache = () => { pages.clear(); lastPrefetchAt = 0; };
 
 registerPortalCacheInvalidator(['audit'], clearAuditCache);
 export const getCachedAudit = (limit: number, offset: number) => pages.get(key(limit, offset));

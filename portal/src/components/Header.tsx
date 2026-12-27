@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   UserRole,
   Branch,
@@ -64,10 +64,9 @@ import { prefetchStaff } from '../services/staffCache';
 import { prefetchSims } from '../services/materialsService';
 
 /**
- * (25 Nov 2026, speed) A screen's data is fetched when the pointer rests on its menu entry (120 ms: a deliberate hover,
- * not a sweep across the menu), so the answer is usually on its way - or already here - when the click lands. Before,
- * it started at the click. The same fetch the screen makes when opened (each is shared and kept fresh for minutes, so a
- * hover followed by a click never fetches twice). Touch screens: at the tap, as before.
+ * (25 Nov 2026, speed) A screen's data is fetched the moment its menu entry is pressed, so the answer is on its way before
+ * the page is drawn. The same fetch the screen makes when opened (shared, and kept fresh for minutes), so it is never read
+ * twice. (27 Dec 2026) Resting the pointer on an entry no longer reads anything: pages that were not opened were read too.
  */
 function prefetchTabData(id: string): void {
   if (id === 'kpi_performance') prefetchKpi();
@@ -83,16 +82,13 @@ function prefetchTabData(id: string): void {
   else if (id === 'mobile_sync_visit') import('../services/mvCache').then((m) => m.prefetchMv()).catch(() => {});
   else if (id === 'sim_cards') prefetchSims();
 }
-let hoverTimer = 0;
-const hoverIntent = (id: string) => { window.clearTimeout(hoverTimer); hoverTimer = window.setTimeout(() => prefetchTabData(id), 120); };
-const hoverEnd = () => { window.clearTimeout(hoverTimer); };
 import { prefetchTabChunk } from '../app/appSetup';
 import { IS_REGIONAL, editionHasTab, editionTitle } from '../lib/edition';
 
 /** (28 Oct 2026) the sub-menus of Phone App Review */
 /** (5 Nov 2026) the Stock Inventory pages (the phone's "Stock" button stays lit on all of them) */
 const STOCK_TABS = ['inventory', 'inventory_pos', 'inventory_sb', 'sim_cards', 'push_configuring'];
-export type ReviewCounts = { pos: number; sb: number; cc?: number; lostPos?: number; lostSb?: number; lostSim?: number; pushPos?: number; pushSb?: number };
+type ReviewCounts = { pos: number; sb: number; cc?: number; lostPos?: number; lostSb?: number; lostSim?: number; pushPos?: number; pushSb?: number };
 
 interface SidebarProps {
   role?: UserRole;
@@ -128,6 +124,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   // (13 Nov 2026) the tapped page is highlighted in the next frame, before the page itself is drawn (see navPending)
   const pendingTab = usePendingTab();
   const navTab = pendingTab ?? activeTab;
+  // (26 Dec 2026) a browser refresh keeps the menu where it was: the scroll position is put back before the first paint
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    try { if (navRef.current) navRef.current.scrollTop = Number(sessionStorage.getItem('sidebar.scroll')) || 0; } catch { /* private mode */ }
+  }, []);
+  const keepNavScroll = (e: React.UIEvent<HTMLElement>) => {
+    try { sessionStorage.setItem('sidebar.scroll', String(Math.round(e.currentTarget.scrollTop))); } catch { /* private mode */ }
+  };
   const navGroups: Array<{
     heading: string;
     items: Array<{
@@ -300,7 +304,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         </div>
 
         {/* Modern High-Performance Grouped Navigation (independently scrollable) */}
-        <nav className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-3 px-3 flex flex-col gap-3">
+        <nav ref={isMobileView ? undefined : navRef} onScroll={isMobileView ? undefined : keepNavScroll} className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar py-3 px-3 flex flex-col gap-3">
           {shownNavGroups.map((group) => (
             <div key={group.heading} className="flex flex-col gap-1">
               <div
@@ -380,9 +384,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       }}
                       onMouseEnter={() => {
                         prefetchTabChunk(item.id);
-                        hoverIntent(item.id);
                       }}
-                      onMouseLeave={hoverEnd}
                       onPointerDown={() => {
                         prefetchTabChunk(item.id);
                         prefetchTabData(item.id);
@@ -417,9 +419,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                               aria-current={on ? 'page' : undefined}
                               onMouseEnter={() => {
                                 prefetchTabChunk(c.id);
-                                hoverIntent(c.id);
                               }}
-                              onMouseLeave={hoverEnd}
                               onPointerDown={() => {
                                 prefetchTabChunk(c.id);
                                 prefetchTabData(c.id);

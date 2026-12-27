@@ -35,7 +35,7 @@ import { ManageMaterialModal } from './ManageMaterialModal';
 import { buildPpDirectoryScope } from '../utils/fieldScope';
 import { getCachedStaff, onStaffList } from '../services/staffCache';
 import { useMvStaff } from '../services/mvStaffService';
-import { onPortalSync } from '../utils/portalSync';
+import { createRefreshScheduler, onPortalSync } from '../utils/portalSync';
 import type { StaffAccount } from '../services/supabaseService';
 
 export type ProductView = 'UNITS' | 'PUSH';
@@ -46,7 +46,7 @@ export type ProductView = 'UNITS' | 'PUSH';
 const lastPill: Partial<Record<DeviceGroup, { x: number; w: number }>> = {};
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export interface MaterialSummaryMetric {
+interface MaterialSummaryMetric {
   code: MaterialCode;
   name: string;
   adminStock: number;
@@ -58,7 +58,7 @@ export interface MaterialSummaryMetric {
   total: number;
 }
 
-export const ProductViewToggle: React.FC<{
+const ProductViewToggle: React.FC<{
   view: ProductView;
   onViewChange: (v: ProductView) => void;
   group: DeviceGroup;
@@ -837,19 +837,14 @@ const MaterialStockPanelComponent: React.FC<{
   }, [codes, selectedCode, branchFilter, countsKey]);
 
   useEffect(() => {
-    let timer = 0;
-    const unsub = onPortalSync(['materials', 'devices', 'requisitions'], () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        setCountsKey((k) => k + 1);
-        void load(true, true);
-        void loadSerials(true);
-      }, 350);
-    });
-    return () => {
-      window.clearTimeout(timer);
-      unsub();
-    };
+    // (24 Dec 2026) changes made by others: the first one at once, then at most every 30 s; own changes as before
+    const refresh = createRefreshScheduler(() => {
+      setCountsKey((k) => k + 1);
+      void load(true, true);
+      void loadSerials(true);
+    }, { delayMs: 350, minGapMs: 30_000 });
+    const unsub = onPortalSync(['materials', 'devices', 'requisitions'], (_changed, info) => refresh.trigger(info));
+    return () => { refresh.dispose(); unsub(); };
   }, [load, loadSerials]);
 
   const changed = () => {
@@ -1848,16 +1843,13 @@ export const LostMaterialsSection: React.FC<{
   }, [key]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    let timer = 0;
-    const again = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => { void load(true); }, 350);
-    };
-    window.addEventListener('materials-updated', again);
-    const unsubSync = onPortalSync(['materials', 'devices'], again);
+    const refresh = createRefreshScheduler(() => { void load(true); }, { delayMs: 350, minGapMs: 30_000 });
+    const onOwn = () => refresh.trigger({ local: true });
+    window.addEventListener('materials-updated', onOwn);
+    const unsubSync = onPortalSync(['materials', 'devices'], (_changed, info) => refresh.trigger(info));
     return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('materials-updated', again);
+      refresh.dispose();
+      window.removeEventListener('materials-updated', onOwn);
       unsubSync();
     };
   }, [load]);
@@ -1869,7 +1861,7 @@ export const LostMaterialsSection: React.FC<{
   );
 };
 
-export const LostTable: React.FC<{
+const LostTable: React.FC<{
   title: string; rows: LostItem[] | null; branches: Branch[]; isAdmin: boolean; filter: 'OPEN' | ''; onFilter: (f: 'OPEN' | '') => void;
   onChanged: () => void; triggerToast: (m: string) => void;
 }> = ({ title, rows, branches, isAdmin, filter, onFilter, onChanged, triggerToast }) => {
@@ -2223,5 +2215,5 @@ const OpeningDialog: React.FC<{ open: boolean; branches: Branch[]; onClose: () =
 };
 
 
-export const MaterialStockPanel = React.memo(MaterialStockPanelComponent);
+const MaterialStockPanel = React.memo(MaterialStockPanelComponent);
 export const ProductStockPage = React.memo(ProductStockPageComponent);

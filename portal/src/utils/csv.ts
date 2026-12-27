@@ -33,7 +33,7 @@ export function parseCsv(text: string, delimiter?: string): string[][] {
   return rows;
 }
 /** One value for a CSV file (quoted; a leading = + - @ is neutralised so Excel never runs it as a formula). */
-export function csvCell(value: unknown): string {
+function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '""';
   let s = String(value).replace(/\r?\n|\r/g, ' ').trim();
   // (review) also a leading tab / '|' and the full-width forms Excel accepts; plain negative numbers stay numbers
