@@ -971,6 +971,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
         branches: (srvBranches as any) || undefined,
       }).catch(() => {});
     }
+    if (IS_REGIONAL) return !shouldFetchBranches || Boolean(srvBranches);   // (27 Dec 2026) no stock lists here: the branch list shows whether the server answered
     return Boolean(devs && reqs && hist);
   }, [profile?.role, loadDevicesSmart]);
   // (29 Oct 2026) one reload at a time: the live feed reconnecting, the tab coming back and the network
@@ -1085,7 +1086,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
         setReadNotifVersion((v) => v + 1);
       }
       if (!loaded) {
-        setServerError('The stock could not be loaded from the server. Nothing you change now is saved – please reload the page.');
+        setServerError(`The ${IS_REGIONAL ? 'data' : 'stock'} could not be loaded from the server. Nothing you change now is saved – please reload the page.`);
         return;
       }
       setServerReady(true);

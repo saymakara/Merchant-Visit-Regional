@@ -399,6 +399,7 @@ export async function fetchDeviceStageCountsFromSupabase(
   branchId?: string
 ): Promise<DeviceStageSummary | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return createEmptyStageSummary();   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (hasEarly('stage:' + (branchId && branchId !== 'ALL' ? branchId : ''))) { const e = await takeEarly<any>('stage:' + (branchId && branchId !== 'ALL' ? branchId : '')); if (e) return e; }   // (25 Nov 2026) started at sign-in
   const normalizedBranch = branchId && branchId !== 'ALL' ? branchId : null;
 
@@ -547,7 +548,7 @@ export async function fetchPosBatterySummary(
   warningMonths = 21,
   force = false
 ): Promise<PosBatterySummary | null> {
-  if (!isSupabaseConfigured || posBatteryRpcSupported === false) return null;
+  if (IS_REGIONAL || !isSupabaseConfigured || posBatteryRpcSupported === false) return null;
   const key = posBatteryCacheKey(branchIds, lifespanMonths, warningMonths);
   const mem = posBatteryMemCache.get(key);
   if (!force && mem && Date.now() - mem.at < 45_000) return mem.data;
@@ -713,6 +714,7 @@ export function clearConfiguringCache(): void {
  */
 export async function fetchConfiguringDevicesFromSupabase(force = false): Promise<Device[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (!force && configuringCache && isFresh('devices:configuring', 45000)) {
     return configuringCache;
   }
@@ -952,6 +954,7 @@ export async function fetchDevicesFromSupabase(
   onFirstPage?: (rows: Device[], total: number) => void
 ): Promise<Device[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   const safeLimit = Math.max(100, Math.min(limit, 1000));
   // (31 Oct 2026, speed) read by serial ranges: the database returns where each page of 1,000 starts, then every page is a
   // direct index read (~3 ms) instead of OFFSET (up to 0.6 s for the last pages). Before migration 14: the OFFSET way below.
@@ -1053,6 +1056,7 @@ export async function countDevicesOnServer(): Promise<number | null> {
 
 export async function fetchRequisitionsFromSupabase(limit = 1000, offset = 0): Promise<Requisition[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (limit === 1000 && offset === 0 && hasEarly('req')) { const e = await takeEarly<any>('req'); if (e) return e; }   // (25 Nov 2026) started at sign-in
   const safeLimit = Math.max(100, Math.min(limit, 1000));
   try {
@@ -1116,6 +1120,7 @@ export async function fetchHistoricalMerchantsFromSupabase(
   offset = 0
 ): Promise<HistoricalMerchantRecord[] | null> {
   if (!isSupabaseConfigured) return null;
+  if (IS_REGIONAL) return [];   // (27 Dec 2026) no stock in the Regional portal: nothing to ask the server
   if (limit === 1000 && offset === 0 && hasEarly('hist')) { const e = await takeEarly<any>('hist'); if (e) return e; }   // (25 Nov 2026) started at sign-in
   try {
     const res = await fetchPaginatedRows('historical_merchants', 'record_id', {
@@ -2143,7 +2148,7 @@ function readPendingGroups(): Promise<{ data: any; error: any }> {
 /** (25 Nov 2026) The raw waiting-record groups (null when they could not be read) - read once at sign-in, used by the
  *  first count of the app (countPendingFieldEventsByType). */
 export async function fetchPendingFieldEventGroups(): Promise<Array<Record<string, any>> | null> {
-  if (!isSupabaseConfigured || pendingGroupsRpcSupported === false) return null;
+  if (IS_REGIONAL || !isSupabaseConfigured || pendingGroupsRpcSupported === false) return null;
   const { data, error } = await supabase.rpc('pending_field_event_groups');
   return !error && Array.isArray(data) ? (data as Array<Record<string, any>>) : null;
 }

@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { IS_REGIONAL } from '../lib/edition';
 import { isFresh, markFresh, clearFresh } from '../utils/freshness';
 import { formatProfessionalError } from '../utils/errorLogger';
 import { emitPortalSync, registerPortalCacheInvalidator } from '../utils/portalSync';
@@ -303,7 +304,7 @@ export async function fetchLost(codes: MaterialCode[], status?: LostItem['status
 }
 /** Open lost items per product page and SIM (menu numbers). */
 export async function fetchOpenLostCounts(force = false): Promise<{ pos: number; sb: number; sim: number }> {
-  if (!isSupabaseConfigured) return { pos: 0, sb: 0, sim: 0 };
+  if (IS_REGIONAL || !isSupabaseConfigured) return { pos: 0, sb: 0, sim: 0 };   // (27 Dec 2026) no stock in the Regional portal
   if (!force && cachedOpenLostCounts && isFresh('mat:open_lost', 45000)) {
     return cachedOpenLostCounts;
   }
