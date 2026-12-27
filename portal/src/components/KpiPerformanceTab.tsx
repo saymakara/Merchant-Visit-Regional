@@ -28,7 +28,7 @@ import { IS_REGIONAL } from '../lib/edition';
 /** (10 Dec 2026) the Regional portal has Regional staff only: no branch is a Phnom Penh branch there (no region split) */
 const isPhnomPenhBranch = (b: Pick<Branch, 'id' | 'code' | 'name' | 'region'>): boolean => !IS_REGIONAL && isPhnomPenhBranchRaw(b);
 import { useMvStaff, mvStaffRegionMap } from '../services/mvStaffService';
-import { computeKpiPointsByRegion, addRawCounts, subtractRawCounts, isDistanceBonusCode } from '../utils/kpiPoints';
+import { computeKpiPointsByRegion, addRawCounts, subtractRawCounts, isDistanceBonusCode, sumExtra } from '../utils/kpiPoints';
 import {
   KpiCategory, KpiPeriod, KPI_PERIOD_LABEL, kpiPeriodRange, kpiCustomRange, ppYmdOf, KpiPointRule, KpiDashboardData,
   KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary, prefetchKpi,
@@ -5194,8 +5194,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management' : 'Field Officer', cleanBranchName(s.branchName), s.branchId,
           ...(IS_REGIONAL ? [] : [s.isRegional ? 'Regional' : 'Phnom Penh']), s.gradeName || '',
           ...(tm ? [tm.count, tm.points] : []),
-          s.posInstall, s.posReplace, s.posBattery, Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0, s.posPoints,
-          s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint, s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
+          // each column adds up its request types, which the KPI counts on their own lines
+          s.posInstall + (Number(s.extra?.['POS_INTEGRATED']) || 0), s.posReplace, s.posBattery, (Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0) + sumExtra(s.extra, 'POS_OP_'), s.posPoints,
+          s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint + sumExtra(s.extra, 'SB_OP_'), s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
           s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? '—' : `${s.targetPct}%`, s.rating,
         ];
       })

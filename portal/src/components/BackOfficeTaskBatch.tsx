@@ -1,6 +1,6 @@
 /**
  * (5 Dec 2026) Settings -> KPI Points & Rules -> Add KPI Task -> "Back Office task": add MANY Back Office tasks at once.
- * One row per task (name, category, description, points, unit); "Add row" or paste a list (one task per line, optional
+ * One row per task (category, sub-category, item, description, points, unit); "Add row" or paste a list (one task per line, optional
  * points after a comma / semicolon / tab) and ONE Save creates them all. Each task gets its code from its name
  * (MV_HO_<NAME>) exactly as before; a name already in the matrix or twice in the list is shown and not saved. A row that
  * fails to save stays in the list with its reason, so it can be saved again; the ones saved leave the list.
@@ -10,12 +10,14 @@ import { IS_REGIONAL } from '../lib/edition';
 import { Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { saveKpiRuleOnServer, type KpiCategory, type KpiPointRule } from '../services/kpiService';
 import { hoTaskCode, HO_REGION_LABEL, type HoRegion } from '../services/hoSupportService';
+import { standardSubCategory } from '../utils/kpiGroups';
 
 const CATS: KpiCategory[] = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Other'];
+const STANDARD_GROUP = standardSubCategory({ code: 'MV_HO_', subCategory: '' });   // left empty: this one
 const MAX_ROWS = 50;
 const CELL = 'w-full px-2.5 py-1.5 text-xs rounded-lg border bg-white outline-none focus:border-[#1e5b88]';
 
-interface Row { id: number; name: string; cat: KpiCategory; desc: string; pts: string; unit: string; err?: string }
+interface Row { id: number; name: string; cat: KpiCategory; group: string; desc: string; pts: string; unit: string; err?: string }
 
 export interface BackOfficeTaskBatchProps {
   /** the codes already in the matrix (a name giving one of them is refused) */
@@ -36,7 +38,7 @@ export function parseBoLine(line: string): { name: string; pts: string } {
 
 export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existingCodes, region = 'PP', defaultCategory, onSaved, onClose, toast }) => {
   const seq = useRef(1);
-  const blank = (from?: Row): Row => ({ id: seq.current++, name: '', cat: from?.cat || defaultCategory, desc: '', pts: from?.pts || '5', unit: from?.unit || 'per task' });
+  const blank = (from?: Row): Row => ({ id: seq.current++, name: '', cat: from?.cat || defaultCategory, group: from?.group || '', desc: '', pts: from?.pts || '5', unit: from?.unit || 'per task' });
   const [rows, setRows] = useState<Row[]>(() => [blank()]);
   const [saving, setSaving] = useState(false);
 
@@ -88,9 +90,11 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
     // also marks the KPI figures for recalculation) and slowed the portal and the Merchant Visit app for hours.
     const results: PromiseSettledResult<Awaited<ReturnType<typeof saveKpiRuleOnServer>>>[] = [];
     for (const c of ready) {
+      const group = c.row.group.trim();
       try {
         results.push({ status: 'fulfilled', value: await saveKpiRuleOnServer({
-          code: c.code, category: c.row.cat, subCategory: c.row.name.trim(), description: c.row.desc.trim(),
+          code: c.code, category: c.row.cat, itemGroup: group === STANDARD_GROUP ? '' : group,
+          subCategory: c.row.name.trim(), description: c.row.desc.trim(),
           points: Math.max(0, Number(c.row.pts) || 0), unit: c.row.unit.trim() || 'per task', active: true, sortOrder: 200,
         }) });
       } catch (reason) {
@@ -116,15 +120,16 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
   return (
     <form onSubmit={saveAll} className="mt-1" data-kpi-bo-batch>
       <p className="text-[11.5px] text-slate-500 mb-2">
-        One row per task. Tip: paste a list into a name box – one task per line, points after a comma (e.g. <span className="font-mono">Stock count, 2</span>).
+        One row per task. Tip: paste a list into an Items box – one task per line, points after a comma (e.g. <span className="font-mono">Stock count, 2</span>).
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-xs border-collapse">
+        <table className="w-full min-w-[960px] text-left text-xs border-collapse">
           <thead>
             <tr className="text-[11px] text-slate-600">
               <th className="py-1 pr-2 w-8">#</th>
-              <th className="py-1 pr-2">Task name</th>
               <th className="py-1 pr-2 w-[140px]">Category</th>
+              <th className="py-1 pr-2 w-[190px]">Sub-Category</th>
+              <th className="py-1 pr-2">Items</th>
               <th className="py-1 pr-2">Description / Rule</th>
               <th className="py-1 pr-2 w-[90px]">KPI Points</th>
               <th className="py-1 pr-2 w-[100px]">Unit</th>
@@ -137,14 +142,18 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
                 <tr data-kpi-bo-row={i}>
                   <td className="py-1 pr-2 text-slate-400 tabular-nums">{i + 1}</td>
                   <td className="py-1 pr-2">
-                    <input value={c.row.name} onChange={(e) => set(c.row.id, { name: e.target.value })} onPaste={(e) => onPasteName(c.row.id, e)}
-                      placeholder="e.g. Review sticker acceptance" aria-label={`Task name ${i + 1}`} maxLength={120}
-                      className={`${CELL} ${c.problem ? 'border-rose-300' : 'border-slate-200'}`} />
-                  </td>
-                  <td className="py-1 pr-2">
                     <select value={c.row.cat} onChange={(e) => set(c.row.id, { cat: e.target.value as KpiCategory })} aria-label={`Category ${i + 1}`} className={`${CELL} border-slate-200`}>
                       {CATS.map((k) => <option key={k} value={k}>{k === 'Other' ? 'Back Office' : k}</option>)}
                     </select>
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input list="kpi-sub-categories" value={c.row.group} onChange={(e) => set(c.row.id, { group: e.target.value })} maxLength={60}
+                      placeholder={STANDARD_GROUP} aria-label={`Sub-Category ${i + 1}`} className={`${CELL} border-slate-200`} />
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input value={c.row.name} onChange={(e) => set(c.row.id, { name: e.target.value })} onPaste={(e) => onPasteName(c.row.id, e)}
+                      placeholder="e.g. Review sticker acceptance" aria-label={`Item ${i + 1}`} maxLength={120}
+                      className={`${CELL} ${c.problem ? 'border-rose-300' : 'border-slate-200'}`} />
                   </td>
                   <td className="py-1 pr-2">
                     <input value={c.row.desc} onChange={(e) => set(c.row.id, { desc: e.target.value })} placeholder="How this task is verified" aria-label={`Description ${i + 1}`} className={`${CELL} border-slate-200`} />
@@ -161,8 +170,8 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
                   </td>
                 </tr>
                 {(c.problem || c.code) && !c.empty && (
-                  <tr><td />
-                    <td colSpan={6} className={`pb-1 text-[11px] ${c.problem ? 'text-rose-600' : 'text-slate-400'}`} data-kpi-bo-row-note={i}>
+                  <tr><td colSpan={3} />
+                    <td colSpan={5} className={`pb-1 text-[11px] ${c.problem ? 'text-rose-600' : 'text-slate-400'}`} data-kpi-bo-row-note={i}>
                       {c.problem || <span className="font-mono">{c.code}</span>}
                     </td>
                   </tr>

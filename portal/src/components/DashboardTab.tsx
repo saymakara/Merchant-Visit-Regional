@@ -2776,7 +2776,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         if (branchScopedId && dir.branchId !== branchScopedId) continue;
         const bucket = map.get(ms.month);
         if (!bucket) continue;
-        bucket.pos += Number(ms.posInstall) || 0;
+        bucket.pos += (Number(ms.posInstall) || 0) + (Number(ms.extra?.['POS_INTEGRATED']) || 0);
         bucket.sb += Number(ms.sbInstall) || 0;
       }
     } else if (!fieldInstallsLoading && !ppDirectoryScope.hasDirectory && !branchScopedId && kpiData?.monthly?.length) {
@@ -2784,7 +2784,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       for (const m of kpiData.monthly) {
         const bucket = map.get(m.period);
         if (!bucket) continue;
-        bucket.pos += Number(m.posInstall) || 0;
+        bucket.pos += (Number(m.posInstall) || 0) + (Number(m.extra?.['POS_INTEGRATED']) || 0);
         bucket.sb += Number(m.sbInstall) || 0;
       }
     }

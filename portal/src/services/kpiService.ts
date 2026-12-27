@@ -92,7 +92,10 @@ export function kpiPeriodRange(p: KpiPeriod): { from: string | null; to: string 
 export interface KpiPointRule {
   code: string;
   category: KpiCategory;
+  /** The item name (KPI task). */
   subCategory: string;
+  /** The Sub-Category set by hand; empty = the standard one (utils/kpiGroups). */
+  itemGroup?: string;
   description: string;
   points: number;
   /** (2 Dec 2026) points for Regional staff; null / missing = the same as `points` (Phnom Penh) */
@@ -936,6 +939,7 @@ function mapRule(r: any): KpiPointRule {
     code: String(r.code || ''),
     category: (r.category || 'Other') as KpiCategory,
     subCategory: String(r.sub_category || ''),
+    itemGroup: String(r.item_group || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
     pointsRegional: r.points_regional === null || r.points_regional === undefined || r.points_regional === '' ? null : Number(r.points_regional),
@@ -1248,6 +1252,8 @@ export async function saveKpiRuleOnServer(rule: {
   unit: string;
   active: boolean;
   sortOrder?: number;
+  /** Left out: the saved Sub-Category is kept. */
+  itemGroup?: string;
 }): Promise<KpiPointRule> {
   const { data, error } = await supabase.rpc('kpi_save_rule', {
     p: {
@@ -1260,6 +1266,7 @@ export async function saveKpiRuleOnServer(rule: {
       unit: rule.unit,
       active: rule.active,
       sort_order: rule.sortOrder ?? 100,
+      ...(rule.itemGroup !== undefined ? { item_group: rule.itemGroup } : {}),
     },
   });
   if (error) throw new Error(error.message);
