@@ -51,16 +51,16 @@ import {
   CAPSULE_BTN_INACTIVE_CLS,
 } from './PillMotion';
 
-export type IntakeCycle = 'HQ_STOCK' | 'BRANCH_RESERVE' | 'CONFIGURING' | 'COMPLETE';
+type IntakeCycle = 'HQ_STOCK' | 'BRANCH_RESERVE' | 'CONFIGURING' | 'COMPLETE';
 
-export interface CycleSchemaCol {
+interface CycleSchemaCol {
   id: string;
   label: string;
   desc: string;
   req: boolean;
 }
 
-export interface CycleSchemaInfo {
+interface CycleSchemaInfo {
   cycle: IntakeCycle;
   name: string;
   tag: string;
@@ -71,7 +71,7 @@ export interface CycleSchemaInfo {
   sampleRows: string[][];
 }
 
-export const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
+const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
   HQ_STOCK: {
     cycle: 'HQ_STOCK',
     name: 'Admin HQ Stock Intake',
@@ -165,7 +165,7 @@ export const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
   },
 };
 
-export const SCHEMA_COLUMNS = [
+const SCHEMA_COLUMNS = [
   { id: 'Serial_SN', label: 'Serial_SN', desc: 'Hardware Serial Number', req: true },
   { id: 'Product_Type', label: 'Product_Type', desc: 'POS Terminal | Sound Box', req: false },
   { id: 'Model', label: 'Model', desc: 'Hardware Model Name', req: false },
@@ -178,7 +178,7 @@ export const SCHEMA_COLUMNS = [
   { id: 'MID', label: 'MID', desc: 'MID (15 digits; TID auto-derived)', req: false },
 ];
 
-export interface CsvCellValidationError {
+interface CsvCellValidationError {
   row: number;
   column: number;
   columnName: string;
@@ -186,7 +186,7 @@ export interface CsvCellValidationError {
   message: string;
 }
 
-export interface StagedItem {
+interface StagedItem {
   csvRowNumber?: number;
   serial: string;
   batterySerial: string;

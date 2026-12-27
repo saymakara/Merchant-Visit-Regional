@@ -29,26 +29,21 @@ import { Transition, Variants } from 'motion/react';
 // ============================================================================
 // 1. EASE-OUT FOR ENTRANCES
 // ============================================================================
-export const EASE_ENTRANCE = [0.16, 1, 0.3, 1] as const;
-export const EASE_OUT_CALM = [0, 0, 0.2, 1] as const;
+const EASE_OUT_CALM = [0, 0, 0.2, 1] as const;
 
 // ============================================================================
 // 2. DROPDOWN TRANSITIONS BETWEEN 150-250ms & 15. EXITS 20% SHORTER
 // ============================================================================
-export const DURATION_DROPDOWN_ENTER = 0.20; // 200ms (within 150-250ms range)
-export const DURATION_DROPDOWN_EXIT = 0.16;  // 160ms (exactly 20% shorter than 200ms entrance)
 
-export const DURATION_MODAL_ENTER = 0.22;     // 112ms (20% shorter)
 
 // ============================================================================
 // 3. STAGGER LIST ROWS BY APPROXIMATELY 30ms
 // ============================================================================
-export const STAGGER_ROW_DELAY = 0.03;
 
 // ============================================================================
 // 4. UNIFIED CLEAN CLICK PRESS (0.985 buttons · 0.96 icon buttons)
 // ============================================================================
-export const PRESS_SCALE = 0.985;
+const PRESS_SCALE = 0.985;
 
 export const WHILE_TAP_BUTTON = {
   scale: PRESS_SCALE,
@@ -63,47 +58,18 @@ export const WHILE_TAP_ICON = {
 // ============================================================================
 // 5. SUBTLE STRETCH EFFECTS FOR DRAGGABLE CONTROLS & KNOBS
 // ============================================================================
-export const STRETCH_KNOB_X = 1.12;
 
 // ============================================================================
 // 7. NATURAL CURVED MOVEMENT FOR SELECTED OBJECT TRANSITIONS
 // ============================================================================
-export const EASE_ARC = [0.25, 0.1, 0.25, 1] as const;
 
 // ============================================================================
 // 9. EASE-IN-OUT FOR POSITIONAL MOVEMENTS
 // ============================================================================
-export const EASE_MOVE = [0.4, 0, 0.2, 1] as const;
 
 // ============================================================================
 // 10. START POPOVERS AT ~0.95 SCALE, 11/12 TRIGGER ORIGIN, 15. EXITS 20% SHORTER
 // ============================================================================
-export const POPOVER_VARIANTS: Variants = {
-  hidden: {
-    opacity: 0,
-    scale: 0.95,
-    transition: {
-      duration: DURATION_DROPDOWN_EXIT,
-      ease: [0.4, 0, 1, 1],
-    },
-  },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    transition: {
-      duration: DURATION_DROPDOWN_ENTER,
-      ease: EASE_ENTRANCE,
-    },
-  },
-  exit: {
-    opacity: 0,
-    scale: 0.95,
-    transition: {
-      duration: DURATION_DROPDOWN_EXIT,
-      ease: [0.4, 0, 1, 1], // Rule 15: 20% shorter exit
-    },
-  },
-};
 
 // ============================================================================
 // 13. NO BOUNCE: CRITICALLY DAMPED, ZERO-OVERSHOOT SPRING

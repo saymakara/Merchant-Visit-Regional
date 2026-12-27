@@ -42,7 +42,7 @@ export const supabase: SupabaseClient = createClient(clientUrl, clientKey, {
 });
 
 /** Opens the live connection again at once instead of waiting for the next automatic try (nothing when it is open). */
-export function wakeLiveConnection(): void {
+function wakeLiveConnection(): void {
   if (!isSupabaseConfigured) return;
   try {
     if (supabase.getChannels().length > 0 && !supabase.realtime.isConnected()) supabase.realtime.connect();

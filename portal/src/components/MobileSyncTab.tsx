@@ -85,14 +85,14 @@ interface MobileSyncTabProps {
   theme?: ThemeMode;
 }
 
-export type DiscrepancyType =
+type DiscrepancyType =
   | 'UNREGISTERED_SERIAL'
   | 'STAGE_DRIFT'
   | 'MID_TID_MISMATCH'
   | 'BRANCH_MISMATCH'
   | 'MISSING_WEBHOOK';
 
-export interface ReconciliationDiscrepancy {
+interface ReconciliationDiscrepancy {
   id: string;
   serial: string;
   type: DiscrepancyType;

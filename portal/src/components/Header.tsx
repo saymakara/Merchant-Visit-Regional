@@ -88,7 +88,7 @@ import { IS_REGIONAL, editionHasTab, editionTitle } from '../lib/edition';
 /** (28 Oct 2026) the sub-menus of Phone App Review */
 /** (5 Nov 2026) the Stock Inventory pages (the phone's "Stock" button stays lit on all of them) */
 const STOCK_TABS = ['inventory', 'inventory_pos', 'inventory_sb', 'sim_cards', 'push_configuring'];
-export type ReviewCounts = { pos: number; sb: number; cc?: number; lostPos?: number; lostSb?: number; lostSim?: number; pushPos?: number; pushSb?: number };
+type ReviewCounts = { pos: number; sb: number; cc?: number; lostPos?: number; lostSb?: number; lostSim?: number; pushPos?: number; pushSb?: number };
 
 interface SidebarProps {
   role?: UserRole;

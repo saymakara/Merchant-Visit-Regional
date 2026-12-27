@@ -6,8 +6,8 @@
  * Everything stays in this browser tab's memory: nothing is sent or stored, and it resets on reload.
  */
 
-export interface ApiCall { at: number; path: string; method: string; ms: number; status: number }
-export interface ErrorEntry { at: number; source: 'script' | 'promise' | 'request'; message: string }
+interface ApiCall { at: number; path: string; method: string; ms: number; status: number }
+interface ErrorEntry { at: number; source: 'script' | 'promise' | 'request'; message: string }
 export interface PerfSnapshot {
   startedAt: number;
   ttfb: number | null;

@@ -46,7 +46,7 @@ export type ProductView = 'UNITS' | 'PUSH';
 const lastPill: Partial<Record<DeviceGroup, { x: number; w: number }>> = {};
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export interface MaterialSummaryMetric {
+interface MaterialSummaryMetric {
   code: MaterialCode;
   name: string;
   adminStock: number;
@@ -58,7 +58,7 @@ export interface MaterialSummaryMetric {
   total: number;
 }
 
-export const ProductViewToggle: React.FC<{
+const ProductViewToggle: React.FC<{
   view: ProductView;
   onViewChange: (v: ProductView) => void;
   group: DeviceGroup;
@@ -1861,7 +1861,7 @@ export const LostMaterialsSection: React.FC<{
   );
 };
 
-export const LostTable: React.FC<{
+const LostTable: React.FC<{
   title: string; rows: LostItem[] | null; branches: Branch[]; isAdmin: boolean; filter: 'OPEN' | ''; onFilter: (f: 'OPEN' | '') => void;
   onChanged: () => void; triggerToast: (m: string) => void;
 }> = ({ title, rows, branches, isAdmin, filter, onFilter, onChanged, triggerToast }) => {
@@ -2215,5 +2215,5 @@ const OpeningDialog: React.FC<{ open: boolean; branches: Branch[]; onClose: () =
 };
 
 
-export const MaterialStockPanel = React.memo(MaterialStockPanelComponent);
+const MaterialStockPanel = React.memo(MaterialStockPanelComponent);
 export const ProductStockPage = React.memo(ProductStockPageComponent);

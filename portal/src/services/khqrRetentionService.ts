@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
  * N and delete one month's details now. KPI Performance and the dashboards keep their totals (daily summaries).
  * Database: 20261121_02_khqr_keep_summaries.sql (qr_retention_info / qr_retention_set / qr_delete_month).
  */
-export interface KhqrMonth { month: string; entries: number; attempts: number; summaryEntries: number; current: boolean; autoDelete: boolean }
+interface KhqrMonth { month: string; entries: number; attempts: number; summaryEntries: number; current: boolean; autoDelete: boolean }
 export interface KhqrRetention { keepMonths: number; keepFrom: string; updatedBy: string | null; detailsSize: string; months: KhqrMonth[];
   /** (13 Dec 2026) the database can delete a month's details only (KPI totals kept): regional_khqr_delete_keep_kpi.sql */
   canKeepTotals: boolean }

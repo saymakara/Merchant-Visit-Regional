@@ -14,7 +14,7 @@ const WINDOW_MS = 800; // a double-click is normally under 500 ms
 let started = false;
 let lastClick = new WeakMap<Element, number>();
 
-export function isSaveButton(el: Element): boolean {
+function isSaveButton(el: Element): boolean {
   if (el.hasAttribute('data-allow-repeat')) return false;
   if ((el as HTMLButtonElement).type === 'submit' && el.closest('form')) return true;
   const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.textContent || ''}`;

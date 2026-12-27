@@ -18,10 +18,10 @@ export const isNetworkFailure = (err?: string): boolean =>
 
 // (22 Oct 2026, review) Screens other than the Dashboard and Stock Inventory are loaded when first opened, and fetched
 // quietly in the background right after start-up, so the app opens faster and switching tabs is still instant.
-export const tabLoaders: Array<() => Promise<unknown>> = [];
+const tabLoaders: Array<() => Promise<unknown>> = [];
 const tabLoaderById = new Map<string, () => Promise<unknown>>();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>, ids?: string[]) {
+function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>, ids?: string[]) {
   // (7 Nov 2026) one download shared by the background fetch and the screen; once it is here the screen is drawn at once
   // (React.lazy alone showed its loading placeholder for a frame the first time, even when already downloaded - a flicker)
   let loaded: C | null = null;
@@ -104,7 +104,6 @@ export const cacheHydrated: Promise<void> = new Promise<void>((resolve) => { mar
 // SIM, field events, audit) is fetched only then, so it no longer competes with the stock list for the network and the
 // database while the Dashboard is getting ready
 export let markStockLoaded: () => void = () => {};
-export const stockLoaded: Promise<void> = new Promise<void>((resolve) => { markStockLoaded = resolve; });
 export type DeviceLoad = { list: Device[] | null; delta?: boolean; unchanged?: boolean };
 
 export const STORAGE_KEY_DEVICES = 'crm_pos_devices_v20';
@@ -222,7 +221,7 @@ export const getInitialAuthSession = (): StoredAuthSession | null => {
 export const INITIAL_WEBHOOK_EVENTS: MobileWebhookEvent[] = [];
 
 /** Whole months between two YYYY-MM-DD dates (0 when a date is missing). */
-export const monthsBetween = (from?: string, to?: string): number => {
+const monthsBetween = (from?: string, to?: string): number => {
   const a = /^(\d{4})-(\d{2})-(\d{2})/.exec(from || ''); const b = /^(\d{4})-(\d{2})-(\d{2})/.exec(to || '');
   if (!a || !b) return 0;
   const m = (+b[1] - +a[1]) * 12 + (+b[2] - +a[2]) - (+b[3] < +a[3] ? 1 : 0);

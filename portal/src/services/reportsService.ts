@@ -30,11 +30,11 @@ export type PerfKey =
   | `mv:${string}`;   // one Merchant Visit activity, e.g. 'mv:QR Refreshment'
 export type PerfCounts = Partial<Record<PerfKey, number>>;
 
-export interface PerfStaff {
+interface PerfStaff {
   id: string; name: string; branch: string; supervisor: string | null; active: boolean; zone_lead: string | null;
   cur: PerfCounts; prev: PerfCounts;
 }
-export interface PerfBoothMember { id: string; name: string; branch: string; hours: string; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number }
+interface PerfBoothMember { id: string; name: string; branch: string; hours: string; qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number }
 export interface PerfBooth {
   tag: string; name: string; owner: string; day: string; staff: number;
   qr_new: number; qr_rep: number; visits: number; onb: number; acc: number; giant: number; qr_fix: number;

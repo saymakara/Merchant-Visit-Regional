@@ -3,7 +3,7 @@ import { Calendar, ChevronDown, ChevronLeft, ChevronRight, Loader2, X } from 'lu
 import { todayPP } from '../utils/time';
 
 /** Shift a YYYY-MM-DD date by `deltaDays` days (calendar-safe via UTC midnight). */
-export function shiftYmdPP(ymd: string, deltaDays: number): string {
+function shiftYmdPP(ymd: string, deltaDays: number): string {
   const [y, m, d] = ymd.split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
   const yy = dt.getUTCFullYear();
@@ -13,7 +13,7 @@ export function shiftYmdPP(ymd: string, deltaDays: number): string {
 }
 
 /** Month bounds (YYYY-MM-DD) for `monthOffset` (0 = this month up to today, -1 = full last month). */
-export function monthBoundsPP(todayYmd: string, monthOffset: number): { from: string; to: string } {
+function monthBoundsPP(todayYmd: string, monthOffset: number): { from: string; to: string } {
   const [y, m] = todayYmd.split('-').map(Number);
   const start = new Date(Date.UTC(y, (m || 1) - 1 + monthOffset, 1));
   const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
@@ -25,7 +25,7 @@ export function monthBoundsPP(todayYmd: string, monthOffset: number): { from: st
 }
 
 /** Short human-readable label for a YYYY-MM-DD date, e.g. "Dec 6" or "Nov 28, 2025". */
-export function formatShortYmdPP(ymd: string, todayYmd: string): string {
+function formatShortYmdPP(ymd: string, todayYmd: string): string {
   const [y, m, d] = ymd.split('-').map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
   const sameYear = ymd.slice(0, 4) === todayYmd.slice(0, 4);
@@ -38,7 +38,7 @@ export function formatShortYmdPP(ymd: string, todayYmd: string): string {
 }
 
 /** Normalize an optional (dateFrom, dateTo) pair into ordered inclusive YYYY-MM-DD bounds. */
-export function normalizeYmdRange(dateFrom: string, dateTo: string): { from: string; to: string } {
+function normalizeYmdRange(dateFrom: string, dateTo: string): { from: string; to: string } {
   if (!dateFrom && !dateTo) return { from: '', to: '' };
   const f = dateFrom || dateTo;
   const t = dateTo || dateFrom;

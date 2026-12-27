@@ -162,7 +162,7 @@ function buildRequisitionNotification(req: Requisition): SystemNotification {
   };
 }
 
-export function App({ profile }: { profile?: AppProfile | null } = {}) {
+function App({ profile }: { profile?: AppProfile | null } = {}) {
   // (22 Oct 2026) with the shared database the session is the server profile (never the browser's stored copy)
   const bootSession = React.useRef<StoredAuthSession | null | undefined>(undefined);
   if (bootSession.current === undefined) bootSession.current = profile ? sessionFromProfile(profile) : getInitialAuthSession();

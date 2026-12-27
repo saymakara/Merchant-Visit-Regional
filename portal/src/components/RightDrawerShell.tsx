@@ -9,12 +9,12 @@ import { Copy, Check } from 'lucide-react';
  * rounded-md badges, card canvas, and footer styling.
  */
 
-export const SIM_BACKDROP_CLS = 'fixed inset-0 bg-slate-900/45 will-change-[opacity]';
+const SIM_BACKDROP_CLS = 'fixed inset-0 bg-slate-900/45 will-change-[opacity]';
 const SIM_DRAWER_CORE_CLS =
   'relative z-10 w-full shadow-[0_24px_60px_-15px_rgba(15,23,42,0.32)] flex flex-col sm:rounded-2xl overflow-hidden transform-gpu will-change-transform origin-right';
-export const SIM_DRAWER_BASE_CLS = `${SIM_DRAWER_CORE_CLS} h-full my-0`;
-export const SIM_DRAWER_WIDTH_STD = 'sm:max-w-[560px] md:max-w-[580px]';
-export const SIM_DRAWER_WIDTH_WIDE = 'sm:max-w-2xl md:max-w-4xl lg:max-w-5xl';
+const SIM_DRAWER_BASE_CLS = `${SIM_DRAWER_CORE_CLS} h-full my-0`;
+const SIM_DRAWER_WIDTH_STD = 'sm:max-w-[560px] md:max-w-[580px]';
+const SIM_DRAWER_WIDTH_WIDE = 'sm:max-w-2xl md:max-w-4xl lg:max-w-5xl';
 export const SIM_HEADER_CLS =
   'bg-[#155484] sm:rounded-t-2xl text-white px-5 py-4 shrink-0';
 export const SIM_ICON_BOX_CLS =

@@ -220,7 +220,7 @@ export function subtractRawCounts(a: KpiRawCounts, b: KpiRawCounts): KpiRawCount
 }
 
 /** Two point results added together. */
-export function addComputedPoints(a: ComputedPoints, b: ComputedPoints): ComputedPoints {
+function addComputedPoints(a: ComputedPoints, b: ComputedPoints): ComputedPoints {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
     posTasks: a.posTasks + b.posTasks, posPoints: r2(a.posPoints + b.posPoints),

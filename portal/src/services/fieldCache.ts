@@ -14,7 +14,7 @@ let events: FieldEvent[] | null = null;
 let pendingComplete = false;
 let reviewedComplete = false;
 
-export const clearFieldCache = () => { events = null; pendingComplete = false; reviewedComplete = false; };
+const clearFieldCache = () => { events = null; pendingComplete = false; reviewedComplete = false; };
 registerPortalCacheInvalidator(['field'], () => { clearFresh('field'); });
 export const getCachedFieldEvents = () => events;
 export const isFieldCacheComplete = () => pendingComplete;

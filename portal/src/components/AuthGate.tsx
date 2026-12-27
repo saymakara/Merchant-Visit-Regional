@@ -33,7 +33,7 @@ export interface StaffProfile {
 }
 
 const LOGIN_DOMAIN = '@staff.pos-sb-inventory.internal';
-export const loginEmail = (empId: string) => empId.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') + LOGIN_DOMAIN;
+const loginEmail = (empId: string) => empId.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') + LOGIN_DOMAIN;
 
 // the app keeps the signed-in person here (read once when it starts)
 const SESSION_KEY = 'crm_pos_auth_session_v20';

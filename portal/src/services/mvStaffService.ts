@@ -51,7 +51,7 @@ export interface MvStaffData {
   ready: boolean;
 }
 
-export const MV_STAFF_EVENT = 'portal:mv-staff';
+const MV_STAFF_EVENT = 'portal:mv-staff';
 const LS_KEY = 'mv_staff_v1';
 const EMPTY_STATE: MvStaffSyncState = { requestedAt: null, requestedBy: null, lastSyncAt: null, lastCount: null, lastRegional: null, lastResult: null, lastPollAt: null, lastPoll: null };
 

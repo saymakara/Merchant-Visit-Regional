@@ -9,8 +9,8 @@
  * 3. Unlocking or signing out in any tab immediately synchronizes across all open tabs.
  */
 
-export const STORAGE_KEY_WORKSTATION_LOCKED = 'crm_pos_workstation_locked_v1';
-export const STORAGE_KEY_LAST_ACTIVITY = 'crm_pos_last_activity_v1';
+const STORAGE_KEY_WORKSTATION_LOCKED = 'crm_pos_workstation_locked_v1';
+const STORAGE_KEY_LAST_ACTIVITY = 'crm_pos_last_activity_v1';
 const BROADCAST_CHANNEL_NAME = 'crm_pos_session_security_v1';
 
 export interface WorkstationLockState {
@@ -22,7 +22,7 @@ export interface WorkstationLockState {
   reason?: 'manual' | 'inactivity';
 }
 
-export type SessionSecurityMessage =
+type SessionSecurityMessage =
   | { type: 'LOCK'; payload?: WorkstationLockState }
   | { type: 'UNLOCK' }
   | { type: 'SIGNOUT' }

@@ -23,8 +23,8 @@ const ALL_LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }
   { v: 'MANAGEMENT', title: 'Management Level', note: '0 KPI target, non-mandatory · figures shown, not ranked' },
 ];
 /** (23 Dec 2026) the Regional portal has no HO Support and no Special Shift */
-export const LEVEL_OPTIONS = IS_REGIONAL ? ALL_LEVEL_OPTIONS.filter((o) => o.v !== 'HO_SUPPORT' && o.v !== 'SPECIAL_SHIFT') : ALL_LEVEL_OPTIONS;
-export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
+const LEVEL_OPTIONS = IS_REGIONAL ? ALL_LEVEL_OPTIONS.filter((o) => o.v !== 'HO_SUPPORT' && o.v !== 'SPECIAL_SHIFT') : ALL_LEVEL_OPTIONS;
+const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
   REGIONAL_SUPPORT: 'bg-slate-100 text-slate-600 border-slate-300',

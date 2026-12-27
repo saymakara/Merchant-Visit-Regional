@@ -471,7 +471,7 @@ export const DEFAULT_CUSTOM_FIELDS: CustomFieldDefinition[] = [
  * Sound Box defaults to SIM Card only (hiding POS-kit hardware and merchant phone attributes
  * unless explicitly scoped to SOUND_BOX).
  */
-export function isCustomFieldVisibleForDevice(
+function isCustomFieldVisibleForDevice(
   field: Pick<CustomFieldDefinition, 'id' | 'label' | 'enabled' | 'targetDeviceType'> & { targetDevice?: string },
   deviceType: 'POS' | 'SOUND_BOX'
 ): boolean {

@@ -8,7 +8,7 @@ function easeOutExpo(t: number): number {
   return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
 }
 
-export interface UseAnimatedNumberOptions {
+interface UseAnimatedNumberOptions {
   duration?: number;
   delay?: number;
   startFromZero?: boolean;
@@ -18,7 +18,7 @@ export interface UseAnimatedNumberOptions {
  * Smooth running count-up hook using requestAnimationFrame (60/120 FPS).
  * Animates from 0 to target on mount/refresh, and smoothly glides to new targets on updates.
  */
-export function useAnimatedNumber(
+function useAnimatedNumber(
   target: number,
   options: UseAnimatedNumberOptions = {}
 ): number {

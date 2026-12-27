@@ -33,7 +33,7 @@ export const kitMaterials = (g: DeviceGroup) => MATERIALS.filter((m) => m.device
 export const deviceGroup = (type: string): DeviceGroup => (type === 'Sound Box' ? 'SB' : 'POS');
 
 /** A SIM number in its standard form ("096 555 0142"), or '' when it is not a valid number. Same rule as the database. */
-export function normSim(raw: string): string {
+function normSim(raw: string): string {
   let d = String(raw || '').replace(/\D/g, '');
   if (d.startsWith('855') && d.length >= 11) d = '0' + d.slice(3);
   if (!/^0\d{8,9}$/.test(d)) return '';
@@ -111,7 +111,7 @@ export function clearMaterialsCache(): void {
 
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
 // Requests already on their way may hold the earlier figures, so they are not shared any more.
-export function markMaterialsStale(): void {
+function markMaterialsStale(): void {
   inflightSerialPages.clear();
   inflightStatusCounts.clear();
   inflightBalances = null;

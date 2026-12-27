@@ -54,7 +54,7 @@ const OPERATION_LABELS: Record<string, string> = {
   MobileFieldSync: 'Mobile Field Activity Sync',
 };
 
-export function formatOperationLabel(operation: string): string {
+function formatOperationLabel(operation: string): string {
   const clean = String(operation || '').trim();
   if (!clean) return 'System Operation';
   if (OPERATION_LABELS[clean]) return OPERATION_LABELS[clean];
@@ -224,7 +224,7 @@ export function subscribeTechnicalErrorPopup(listener: PopupListener): () => voi
   };
 }
 
-export function triggerTechnicalErrorPopup(payload: TechnicalErrorPopupPayload): void {
+function triggerTechnicalErrorPopup(payload: TechnicalErrorPopupPayload): void {
   popupListeners.forEach((listener) => {
     try {
       listener(payload);
@@ -237,7 +237,7 @@ export function triggerTechnicalErrorPopup(payload: TechnicalErrorPopupPayload):
 /**
  * Extracts a standardized technical error code and message from any thrown error or Supabase PostgREST error.
  */
-export function extractTechnicalError(
+function extractTechnicalError(
   err: unknown,
   fallbackCode = 'ERR_DB_OPERATION'
 ): { code: string; message: string } {

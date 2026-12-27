@@ -30,11 +30,11 @@ export async function saveBranchLocation(b: { code: string; name: string; lat: s
 
 /** the distance used by the lists of each product (a sub-category rule has its own code) */
 export type DistanceCode = 'KHQR_FAR_BONUS' | 'POS_FAR_BONUS' | 'SB_FAR_BONUS';
-export interface DistanceRule {
+interface DistanceRule {
   code: string; base_code: string; name: string; category: string;
   active: boolean; min_km: number; points: number; start_on: string; base: number | null; updated_by: string | null;
 }
-export interface DistanceOption { base_code: string; name: string; category: string; base: number }
+interface DistanceOption { base_code: string; name: string; category: string; base: number }
 export interface DistanceSettings {
   rules: DistanceRule[];
   /** sub-categories a rule can be added for */

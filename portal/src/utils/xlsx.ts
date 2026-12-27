@@ -3,7 +3,7 @@
  * Cell styles: 0 normal · 1 title · 2 header · 3 section · 4 section number · 5 total · 6 total number · 7 number · 8 muted
  * · 9 zero · 10 section % · 11 total % · 12 table text · 13 table % · 14 report name · 15 header centred · 16 header right
  * · 17 section centred · 18 table centred · 19 total label centred · 20 table number centred. */
-export type XCell = string | number | null | undefined | { n: number; s?: number } | { t: string; s?: number };
+type XCell = string | number | null | undefined | { n: number; s?: number } | { t: string; s?: number };
 export interface XRow { s?: number; w?: number; c: XCell[] }
 export interface XSheet { name: string; rows: XRow[]; widths?: number[]; freeze?: number; filterRow?: number; filter?: boolean; merges?: string[]; fit?: boolean }
 
@@ -11,7 +11,7 @@ const esc = (v: unknown) => String(v == null ? '' : v)
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const colNum = (s: string) => { let n = 0; for (let i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return n - 1; };
-export const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+const colName = (i: number) => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 
 const STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
@@ -170,7 +170,7 @@ function zip(files: Array<{ name: string; data: Uint8Array }>): Uint8Array {
 }
 
 /** The .xlsx file of these sheets (bytes). */
-export function buildXlsx(sheets: XSheet[]): Uint8Array {
+function buildXlsx(sheets: XSheet[]): Uint8Array {
   const enc = new TextEncoder();
   return zip(parts(sheets).map((p) => ({ name: p.name, data: enc.encode(p.text) })));
 }

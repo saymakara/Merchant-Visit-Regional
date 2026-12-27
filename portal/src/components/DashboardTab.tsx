@@ -105,10 +105,10 @@ import {
 } from 'lucide-react';
 
 /** Battery policy defaults (same values as AppSettings defaults). App can pass the live settings values as props. */
-export const DEFAULT_BATTERY_LIFESPAN_MONTHS = 24;
-export const DEFAULT_BATTERY_WARNING_MONTHS = 21;
+const DEFAULT_BATTERY_LIFESPAN_MONTHS = 24;
+const DEFAULT_BATTERY_WARNING_MONTHS = 21;
 
-export interface DashboardActionQueues {
+interface DashboardActionQueues {
   posFieldPending: number;
   sbFieldPending: number;
   ccPending: number;

@@ -31,7 +31,7 @@ export interface BackOfficeTaskBatchProps {
 }
 
 /** "Name, 2.5" / "Name;2.5" / "Name<TAB>2.5" / "Name" -> name and points ('' = keep the row's points). */
-export function parseBoLine(line: string): { name: string; pts: string } {
+function parseBoLine(line: string): { name: string; pts: string } {
   const m = /^(.*?)(?:[\t;,]\s*(\d+(?:\.\d+)?)\s*(?:pts?)?)?\s*$/i.exec(String(line || '').trim());
   return { name: (m ? m[1] : line).trim(), pts: m && m[2] ? m[2] : '' };
 }

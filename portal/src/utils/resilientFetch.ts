@@ -30,7 +30,7 @@ const urlOf = (input: RequestInfo | URL): string =>
   typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 
 /** true when asking again cannot change any data */
-export function isReadRequest(url: string, method: string): boolean {
+function isReadRequest(url: string, method: string): boolean {
   if (!url.includes('/rest/v1/')) return false;                     // only the database API (not sign-in, files)
   if (method === 'GET' || method === 'HEAD') return true;
   const m = /\/rest\/v1\/rpc\/([A-Za-z0-9_]+)/.exec(url);
@@ -38,7 +38,7 @@ export function isReadRequest(url: string, method: string): boolean {
 }
 
 /** true when the answer says "the database was busy", not "your request is wrong" */
-export async function isBusyAnswer(res: Response): Promise<boolean> {
+async function isBusyAnswer(res: Response): Promise<boolean> {
   if (GATEWAY_BUSY.has(res.status)) return true;
   if (res.status !== 500) return false;
   try { return BUSY_TEXT.test(await res.clone().text()); } catch { return false; }

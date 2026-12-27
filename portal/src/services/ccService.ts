@@ -13,8 +13,8 @@ export type CcReview = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'NO_REVIEW';
 export type CcFilter = CcReview | 'WAITING_DOCS';
 export type CcDocStatus = 'WAITING' | 'RECEIVED' | null;
 
-export interface CcSupplementary { full_name?: string; marital?: string; account?: string; email?: string }
-export interface CcHistoryItem { at: string; action: string; by?: string; reason?: string; note?: string; was?: string }
+interface CcSupplementary { full_name?: string; marital?: string; account?: string; email?: string }
+interface CcHistoryItem { at: string; action: string; by?: string; reason?: string; note?: string; was?: string }
 export interface CcEntry {
   id: number;
   recordId: string;
@@ -205,7 +205,7 @@ export function patchCachedCcEntry(recordId: string, next: Partial<CcEntry>): vo
 }
 export function clearCcCache(): void { listCache.clear(); countsCache.clear(); born.clear(); lastPrefetch = 0; }
 // (26 Nov 2026, enterprise data) a change by anyone marks the kept answers out of date instead of throwing them away: the page shows them at once and reads the new ones quietly behind them (stale while revalidate). Before, every change emptied the copy and the next visit showed a loading state.
-export function markCcStale(): void { born.clear(); lastPrefetch = 0; }
+function markCcStale(): void { born.clear(); lastPrefetch = 0; }
 registerPortalCacheInvalidator(['cc'], markCcStale);
 
 /** Warms the default Credit Card view (all time, all entries, page 1) and counts in the background so opening the tab is 0ms. */

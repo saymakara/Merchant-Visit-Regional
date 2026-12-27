@@ -12,7 +12,7 @@ import { cacheOwner, clearOnUserChange } from '../utils/userScopedCache';
  *  which: MV_HO_REG_<NAME> = Regional, any other MV_HO_<NAME> = Phnom Penh), and each portal user sees only the tasks of their
  *  own user type (Settings -> Staff Accounts -> User type). */
 export type HoRegion = 'PP' | 'REG';
-export const HO_REG_PREFIX = 'MV_HO_REG_';
+const HO_REG_PREFIX = 'MV_HO_REG_';
 export const hoTaskRegion = (code: string): HoRegion => (String(code || '').startsWith(HO_REG_PREFIX) ? 'REG' : 'PP');
 export const HO_REGION_LABEL: Record<HoRegion, string> = { PP: 'Phnom Penh', REG: 'Regional' };
 
@@ -23,7 +23,7 @@ export interface HoTask {
   pointsRegional: number | null;
   active: boolean;
 }
-export interface HoStaff {
+interface HoStaff {
   staffId: string;
   name: string;
   branch: string;
@@ -52,7 +52,7 @@ export interface HoEntry {
   at: string;
 }
 
-export const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
+const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
 export const HO_SQL3_MSG = 'My Daily KPI needs the SQL 20261204_03_my_daily_kpi_all_users.sql. Please ask Super Admin to run it.';
 const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema cache/i.test(m);
 

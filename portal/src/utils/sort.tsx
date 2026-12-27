@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
  * second = descending, third = back to the original order. Numbers and numbers inside text (e.g. "Branch 9", "Branch 10")
  * are compared as numbers; empty cells always go last. The whole list is sorted, not just the page on screen.
  */
-export type SortDir = 'asc' | 'desc';
+type SortDir = 'asc' | 'desc';
 export interface SortState { key: string; dir: SortDir }
 export type Accessors<T> = Record<string, (row: T) => string | number | null | undefined>;
 
@@ -54,7 +54,7 @@ function fastNaturalCompare(sa: string, sb: string): number {
   return (la - i) - (lb - j);
 }
 
-export function sortRows<T>(rows: T[], sort: SortState | null, acc: Accessors<T>): T[] {
+function sortRows<T>(rows: T[], sort: SortState | null, acc: Accessors<T>): T[] {
   if (!sort || !acc[sort.key]) return rows;
   const get = acc[sort.key];
   const sign = sort.dir === 'asc' ? 1 : -1;

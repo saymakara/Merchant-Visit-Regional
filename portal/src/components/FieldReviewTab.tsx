@@ -308,7 +308,7 @@ const CopySerialButton: React.FC<{ value: string; label?: string }> = ({ value, 
 /* (7 Nov 2026) Edit: the fields of a record for the edit window. An approved record changed the stock: its serials, MID,
    TID and batteries are shown locked. */
 const STOCK_LOCK = 'Approved: this already changed the stock. Reject and redo the entry, or fix the unit in Stock Inventory.';
-export function fieldEditFields(e: FieldEvent): EditField[] {
+function fieldEditFields(e: FieldEvent): EditField[] {
   const lock = e.status === 'APPROVED' ? STOCK_LOCK : undefined;
   const entryP = (e.payload && e.payload.entry) || {};
   const sb = e.deviceType === 'Sound Box';

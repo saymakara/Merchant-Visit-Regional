@@ -12,7 +12,7 @@ import { clearOnUserChange } from '../utils/userScopedCache';
 try { sessionStorage.removeItem('staff_accounts_cache_v2'); } catch { /* blocked: fine */ }   // the old copy on disk held contact details
 let list: StaffAccount[] | null = null;
 let at = 0;                                            // when the list in memory was fetched
-export const clearStaffCache = () => { list = null; at = 0; };
+const clearStaffCache = () => { list = null; at = 0; };
 registerPortalCacheInvalidator(['staff'], () => { at = 0; });
 export const getCachedStaff = () => list;
 const listeners = new Set<(x: StaffAccount[]) => void>();

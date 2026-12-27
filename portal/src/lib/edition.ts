@@ -9,7 +9,7 @@ declare const __REGIONAL_EDITION__: boolean;
 export const IS_REGIONAL: boolean = typeof __REGIONAL_EDITION__ !== 'undefined' && __REGIONAL_EDITION__;
 
 /** pages that do not exist in the Regional portal */
-export const REGIONAL_HIDDEN_TABS: ReadonlySet<string> = new Set([
+const REGIONAL_HIDDEN_TABS: ReadonlySet<string> = new Set([
   'merchants', 'merchant_history',
   'inventory', 'inventory_pos', 'inventory_sb', 'sim_cards', 'push_configuring',
   'requisitions',

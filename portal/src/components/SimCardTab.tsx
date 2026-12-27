@@ -55,7 +55,7 @@ const SIM_STATUS_DISPLAY: Record<SerialStatus, string> = {
   FAULTY: 'Faulty',
   WRITTEN_OFF: 'Written Off',
 };
-export type HardwareFilter = 'ALL' | 'POS' | 'SOUND_BOX' | 'UNASSIGNED';
+type HardwareFilter = 'ALL' | 'POS' | 'SOUND_BOX' | 'UNASSIGNED';
 
 const EmptyDash: React.FC = () => (
   <span className="text-slate-300 dark:text-slate-600 font-mono select-none" aria-hidden="true">&mdash;</span>

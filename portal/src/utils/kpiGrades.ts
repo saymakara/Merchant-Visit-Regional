@@ -20,7 +20,7 @@ export interface KpiRegionalGrades {
 
 export type KpiTargetKind = 'daily' | 'weekly' | 'monthly' | 'quarterly';
 
-export const isKpiGradeId = (v: unknown): v is KpiGradeId => v === 'A' || v === 'B' || v === 'C' || v === 'D';
+const isKpiGradeId = (v: unknown): v is KpiGradeId => v === 'A' || v === 'B' || v === 'C' || v === 'D';
 
 /** The key of a staff member in `KpiRegionalGrades.staff`. */
 export const kpiStaffGradeKey = (staffId: string | null | undefined): string => String(staffId ?? '').trim().toLowerCase();
