@@ -707,10 +707,10 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let alive = true;
-    const ask = () => import('./services/ccService').then((m) => m.fetchCcCounts(null, null, 45000)).then((c) => {
-      if (alive && c) {
-        writeCachedSidebarCounts({ cc: c.pendingAll });
-        setCcPending(c.pendingAll);
+    const ask = () => import('./services/ccService').then((m) => m.fetchCcPendingAll(45000)).then((n) => {
+      if (alive && n !== null) {
+        writeCachedSidebarCounts({ cc: n });
+        setCcPending(n);
       }
     }).catch(() => {});
     ask();

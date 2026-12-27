@@ -248,12 +248,11 @@ export const AuthGate: React.FC<{ children: (profile: StaffProfile | null) => Re
             const cur = k.kpiPeriodRange('MONTH');
             return Promise.allSettled([
               k.fetchKpiSummary(cur.from, null),
-              fetchCcCounts(cur.from, null, 45000),
-              fetchCcCounts(null, null, 45000).then((allCc) => {
-                if (!allCc) return;
+              fetchCcCounts(cur.from, null, 45000).then((cc) => {
+                if (!cc) return;
                 try {
                   const prev = JSON.parse(sessionStorage.getItem('crm_pos_sidebar_counts_v1') || '{}');
-                  sessionStorage.setItem('crm_pos_sidebar_counts_v1', JSON.stringify({ ...prev, cc: allCc.pendingAll }));
+                  sessionStorage.setItem('crm_pos_sidebar_counts_v1', JSON.stringify({ ...prev, cc: cc.pendingAll }));
                 } catch { /* ignore */ }
               }),
             ]);
@@ -266,6 +265,7 @@ export const AuthGate: React.FC<{ children: (profile: StaffProfile | null) => Re
               // (25 Nov 2026) read once here and handed to the app's first count (it used to be read here and again by the
               // app a moment later, and the Dashboard waited for the second read)
               Promise.resolve(startEarly('pendgroups', () => sup.fetchPendingFieldEventGroups())),
+              Promise.resolve(startEarly('branches', () => sup.fetchBranchesFromSupabase())),   // (27 Dec 2026) the regions come with it
               sup.fetchBranchRegions(),                                   // (kept for the session; the count needs it)
             ])
           )

@@ -534,6 +534,7 @@ export function clearKpiCache(): void {
   cachedSettings = null;
   cachedSettingsAt = 0;
   latestSeries = null;
+  savedSeries = null;
   olderDaysCache.clear();
   summaryCache.clear();
   kpiBorn.clear();
@@ -610,6 +611,8 @@ interface KpiDiskCopy { day: string; series: KpiSeriesBundle | string | null; sl
 /** Bumped by clearKpiCache: a save still running for the person who signed out stops. */
 let storageGen = 0;
 let storageChain: Promise<void> = Promise.resolve();
+/** The text of the rows saved last: used again when only the staff figures of a period changed. */
+let savedSeries: { series: KpiSeriesBundle; json: string } | null = null;
 
 function idleSlice(): Promise<void> {
   return new Promise((resolve) => {
@@ -652,8 +655,9 @@ async function writeKpiStorage(): Promise<void> {
   const toDisk = !!owner && !!series && series.dateKey === today && (writeSeries || slices.size > 0);
   if (toDisk) slices.forEach((slice, key) => rememberSlice(key, slice));
   let seriesJson: string | null = null;
-  if (series && (writeSeries || toDisk)) seriesJson = await stringifyInSlices(series);
+  if (series && (writeSeries || toDisk)) seriesJson = savedSeries?.series === series ? savedSeries.json : await stringifyInSlices(series);
   if (gen !== storageGen) return;
+  if (series && seriesJson) savedSeries = { series, json: seriesJson };
   try {
     if (writeSeries && series && seriesJson) sessionStorage.setItem(SESSION_SERIES_PREFIX + series.dateKey, seriesJson);
   } catch { /* ignore quota errors */ }
@@ -763,7 +767,10 @@ export const setCachedKpiSummary = (from: string | null, to: string | null, d: K
   const key = kpiCacheKey(from, to);
   summaryCache.set(key, d);
   const hasSeries = (d.daily && d.daily.length > 0) || (d.monthly && d.monthly.length > 0) || (d.dailyStaff && d.dailyStaff.length > 0);
-  if (hasSeries) {
+  // (27 Dec 2026) an answer built on the kept day-by-day rows (staff figures only) brings no new rows: they keep their own
+  // age (before, every change of period made them count as new, past their 15 minutes) and are not saved a second time
+  const sameSeries = latestSeries !== null && latestSeries.dateKey === todayPP() && latestSeries.dailyStaff === d.dailyStaff && latestSeries.daily === d.daily && latestSeries.monthly === d.monthly;
+  if (hasSeries && !sameSeries) {
     latestSeries = {
       dateKey: todayPP(),
       fetchedAt: Date.now(),

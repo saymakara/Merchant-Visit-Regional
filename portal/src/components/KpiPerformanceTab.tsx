@@ -6031,6 +6031,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           axisLine={false}
                           tickLine={false}
                           tickCount={5}
+                          interval={0}
                           domain={[0, (dataMax: number) => {
                             if (dataMax <= 0) return 10;
                             const raw = dataMax * 1.18;

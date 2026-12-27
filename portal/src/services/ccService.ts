@@ -125,6 +125,21 @@ export function fetchCcCounts(from: string | null, to: string | null, maxAgeMs =
   const k = `${from || ''}|${to || ''}`;
   return shared('C' + k, maxAgeMs, () => countsCache.get(k), () => fetchCcCountsNow(from, to));
 }
+/**
+ * (27 Dec 2026, fewer calls) The number waiting for Head Office review (menu number). Every counts answer brings it, whatever
+ * its dates, so one that is recent or on its way is used; the database is asked only when there is none.
+ */
+export async function fetchCcPendingAll(maxAgeMs: number): Promise<number | null> {
+  let newest: CcCounts | null = null, at = 0;
+  countsCache.forEach((v, k) => { const b = born.get('C' + k) || 0; if (b > at) { at = b; newest = v; } });
+  if (newest && Date.now() - at < liveMaxAge(maxAgeMs)) return (newest as CcCounts).pendingAll;
+  for (const [k, p] of inflight) {
+    if (k[0] !== 'C') continue;
+    const c = await (p as Promise<CcCounts | null>).catch(() => null);
+    if (c) return c.pendingAll;
+  }
+  return (await fetchCcCounts(null, null, maxAgeMs))?.pendingAll ?? null;
+}
 async function fetchCcCountsNow(from: string | null, to: string | null): Promise<CcCounts | null> {
   const { data, error } = await supabase.rpc('cc_counts', { p_from: from, p_to: to });
   if (error) throw new Error(error.message);
