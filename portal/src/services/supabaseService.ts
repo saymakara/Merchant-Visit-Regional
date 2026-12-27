@@ -4,6 +4,7 @@ import { normalizeMid } from '../utils/display';
 import { IS_REGIONAL } from '../lib/edition';
 import { reportCaughtError } from '../utils/errorLogger';
 import { isFresh, markFresh, clearFresh, setLiveSync } from '../utils/freshness';
+import { channelStatus, setFeedLive } from '../utils/liveChannel';
 import { getCachedDevicePage, setCachedDevicePage, makeDevicePageKey, clearInventoryCache } from './inventoryCache';
 import { FieldScope, PHNOM_PENH_BRANCH_CODE_LIST, countPendingFieldEventsScoped } from '../utils/fieldScope';
 import {
@@ -1192,7 +1193,7 @@ export function subscribeToRealtimeChanges(
   }
 ): () => void {
   if (!isSupabaseConfigured) return () => {};
-  let dropped = false;
+  let closed = false;
   const channel = supabase
     .channel(channelName('inventory_realtime_feed'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, (payload) => {
@@ -1217,15 +1218,11 @@ export function subscribeToRealtimeChanges(
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'historical_merchants' }, (payload) => {
       if (payload.new && (payload.new as any).record_id) extra?.onHistoryInsert?.(mapRowToHistory(payload.new));
     })
-    .subscribe((status) => {
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') dropped = true;
-      else if (status === 'SUBSCRIBED' && dropped) {
-        dropped = false;
-        extra?.onReconnect?.();
-      }
-    });
+    .subscribe(channelStatus({ onLive: (on) => { if (!closed) setFeedLive(on); }, onBack: () => { if (!closed) extra?.onReconnect?.(); } }));
 
   return () => {
+    closed = true;
+    setFeedLive(null);
     supabase.removeChannel(channel);
   };
 }
@@ -2118,6 +2115,24 @@ export async function countPendingFieldEvents(): Promise<number | null> {
 }
 
 let pendingGroupsRpcSupported: boolean | null = null;
+// (24 Dec 2026) the page opening, the branch list arriving and an approval ask for the same groups within a moment: they
+// share one read. Any change of the records empties it, so a count after a change always asks the database.
+const PENDING_GROUPS_SHARE_MS = 5000;
+let pendingGroups: { at: number; p: Promise<{ data: any; error: any }> } | null = null;
+registerPortalCacheInvalidator(['field'], () => { pendingGroups = null; });
+function readPendingGroups(): Promise<{ data: any; error: any }> {
+  if (pendingGroups && Date.now() - pendingGroups.at < PENDING_GROUPS_SHARE_MS) return pendingGroups.p;
+  const entry = {
+    at: Date.now(),
+    p: Promise.resolve(supabase.rpc('pending_field_event_groups')).then(({ data, error }) => {
+      if (error && pendingGroups === entry) pendingGroups = null;       // a failed read is never shared
+      return { data, error };
+    }),
+  };
+  entry.p.catch(() => { if (pendingGroups === entry) pendingGroups = null; });
+  pendingGroups = entry;
+  return entry.p;
+}
 
 /**
  * Waiting records per device type (badges of the Merchant App Review sub-menus).
@@ -2162,7 +2177,7 @@ export async function countPendingFieldEventsByType(
     if (pendingGroupsRpcSupported !== false) {
       // (25 Nov 2026) the first count after sign-in uses the groups read at the sign-in tap (see startEarly in AuthGate)
       const early = await takeEarly<Array<Record<string, any>>>('pendgroups');
-      const { data: grpData, error: grpErr } = early ? { data: early, error: null } : await supabase.rpc('pending_field_event_groups');
+      const { data: grpData, error: grpErr } = early ? { data: early, error: null } : await readPendingGroups();
       if (!grpErr && Array.isArray(grpData)) {
         pendingGroupsRpcSupported = true;
         const targets = (grpData as Array<Record<string, any>>).map((r) => ({
@@ -2718,25 +2733,71 @@ export async function fetchMonthlyInstallFieldEvents(
   return task;
 }
 
-export function subscribeToFieldEvents(
-  onChange: (e: FieldEvent) => void,
-  opts: { onDelete?: (id: number) => void; onStatus?: (live: boolean) => void } = {}
-): () => void {
-  if (!isSupabaseConfigured) return () => {};
-  const channel = supabase
-    .channel(channelName('field_events_feed'))
+/**
+ * (24 Dec 2026) One shared live feed for phone records and Credit Card entries. Each screen used to open its own channel
+ * for the same table (2-3 per open portal), and the database checks every change once per channel. The channel opens with
+ * the first listener and closes shortly after the last one leaves (so changing page does not close and reopen it).
+ */
+interface RecordListener {
+  /** Any change of the table - called before the screens, so that their saved copies are emptied first. */
+  onTable?: (table: 'field_events' | 'cc_entries') => void;
+  onChange?: (e: FieldEvent) => void;
+  onDelete?: (id: number) => void;
+  onStatus?: (live: boolean) => void;
+  onBack?: () => void;
+}
+const recordListeners = new Set<RecordListener>();
+let recordChannel: ReturnType<typeof supabase.channel> | null = null;
+let recordLive = false;
+let recordCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function openRecordFeed(): void {
+  const each = (fn: (l: RecordListener) => void) => Array.from(recordListeners).forEach((l) => {
+    try { fn(l); } catch (err) { console.warn('[record feed]', err); }    // one screen's error never stops the others
+  });
+  const ch = supabase
+    .channel(channelName('portal_records_feed'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cc_entries' }, () => each((l) => l.onTable?.('cc_entries')))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'field_events' }, (payload) => {
+      each((l) => l.onTable?.('field_events'));
       if (payload.eventType === 'DELETE') {                              // (26 Nov 2026) a deleted record leaves the list at once
         const id = Number((payload.old as any)?.id);
-        if (id && opts.onDelete) opts.onDelete(id);
+        if (id) each((l) => l.onDelete?.(id));
         return;
       }
-      if (payload.new && (payload.new as any).id) onChange(mapFieldEvent(payload.new));
-    })
-    .subscribe((status) => { if (opts.onStatus) opts.onStatus(status === 'SUBSCRIBED'); });
+      if (payload.new && (payload.new as any).id) each((l) => l.onChange?.(mapFieldEvent(payload.new)));
+    });
+  recordChannel = ch;
+  ch.subscribe(channelStatus({
+    onLive: (on) => { if (recordChannel === ch) { recordLive = on; each((l) => l.onStatus?.(on)); } },
+    onBack: () => { if (recordChannel === ch) each((l) => l.onBack?.()); },
+  }));
+}
+
+function joinRecordFeed(listener: RecordListener): () => void {
+  recordListeners.add(listener);
+  if (recordCloseTimer) { clearTimeout(recordCloseTimer); recordCloseTimer = null; }
+  if (!recordChannel) openRecordFeed();
+  else if (recordLive) queueMicrotask(() => { if (recordLive && recordListeners.has(listener)) listener.onStatus?.(true); });
   return () => {
-    supabase.removeChannel(channel);
+    if (!recordListeners.delete(listener) || recordListeners.size > 0 || recordCloseTimer) return;
+    recordCloseTimer = setTimeout(() => {
+      recordCloseTimer = null;
+      if (recordListeners.size > 0 || !recordChannel) return;
+      const ch = recordChannel;
+      recordChannel = null;
+      recordLive = false;
+      supabase.removeChannel(ch);
+    }, 2000);
   };
+}
+
+export function subscribeToFieldEvents(
+  onChange: (e: FieldEvent) => void,
+  opts: { onDelete?: (id: number) => void; onStatus?: (live: boolean) => void; onBack?: () => void } = {}
+): () => void {
+  if (!isSupabaseConfigured) return () => {};
+  return joinRecordFeed({ onChange, ...opts });
 }
 
 export async function recheckFieldEvent(id: number, branchId?: string): Promise<FieldIssue[]> {
@@ -3671,6 +3732,7 @@ export function subscribeToAllPortalChanges(): () => void {
   };
 
   let broadcastReady = false;
+  let closed = false;
   const broadcastCh = supabase
     .channel('portal_live_broadcast_v1', {
       config: {
@@ -3682,9 +3744,11 @@ export function subscribeToAllPortalChanges(): () => void {
       if (!p || p.sender === getPortalTabId() || !Array.isArray(p.domains)) return;
       emitRemote(p.domains as SyncDomain[]);
     })
-    .subscribe((status) => {
-      broadcastReady = status === 'SUBSCRIBED';
-    });
+    .subscribe(channelStatus({
+      onLive: (on) => { broadcastReady = on; },
+      // after a longer break: set-up, stock and task changes announced meanwhile were missed. Open screens read theirs once.
+      onBack: (downMs) => { if (!closed && downMs >= 60_000) emitRemote(['settings', 'branches', 'staff', 'materials', 'cc', 'qr', 'mv', 'ho', 'kpi', 'kpicfg', 'audit']); },
+    }));
 
   registerPortalBroadcastSender((domains) => {
     if (!broadcastReady) return;
@@ -3700,18 +3764,19 @@ export function subscribeToAllPortalChanges(): () => void {
   // (8 Dec 2026) Keep Postgres CDC strictly to low-volume live operational tables in supabase_realtime
   // (devices & requisitions are subscribed by subscribeToRealtimeChanges). All portal-side config,
   // material, branch, staff, and KPI edits sync across tabs via zero-DB-CPU portal_live_broadcast_v1 above.
-  const cdcCh = supabase
-    .channel(channelName('portal_cdc_feed'))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'cc_entries' }, () => emitRemote(['cc', 'kpi']))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'field_events' }, () => emitRemote(['field', 'kpi']))
-    .subscribe((status) => { setLiveSync(status === 'SUBSCRIBED'); });   // (26 Nov 2026) copies stay valid while this feed is live
+  const leaveRecordFeed = joinRecordFeed({
+    onTable: (table) => emitRemote([table === 'cc_entries' ? 'cc' : 'field', 'kpi']),
+    onStatus: setLiveSync,                                              // (26 Nov 2026) copies stay valid while this feed is live
+    onBack: () => emitRemote(['cc', 'field', 'kpi']),                   // changes made during the break were missed: read once
+  });
 
   return () => {
+    closed = true;
     setLiveSync(false);
     broadcastReady = false;
     registerPortalBroadcastSender(null);
     supabase.removeChannel(broadcastCh);
-    supabase.removeChannel(cdcCh);
+    leaveRecordFeed();
   };
 }
 

@@ -242,11 +242,14 @@ export async function fetchSerialStatusCounts(code: MaterialCode | MaterialCode[
   }
   // Wait briefly if a full page query for the exact same group/branch is already in-flight so we can reuse its derived counts.
   const fullPageKey = `${codeKey}||${branchId || ''}||1|1000`;
-  if (!force && inflightSerialPages.has(fullPageKey)) {
+  if (inflightSerialPages.has(fullPageKey)) {
     try {
+      const before = cachedStatusCounts.get(k);
       await inflightSerialPages.get(fullPageKey);
-      if (cachedStatusCounts.has(k) && isFresh('mat:counts:' + k, 90000)) {
-        return { ...cachedStatusCounts.get(k)! };
+      const now = cachedStatusCounts.get(k);
+      // (24 Dec 2026) also after a change: the list being read again gives the new counts, so 7 more requests are not needed
+      if (now && (force ? now !== before : isFresh('mat:counts:' + k, 90000))) {
+        return { ...now };
       }
     } catch { /* fall through to counts query */ }
   }

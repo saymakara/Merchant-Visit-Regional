@@ -33,6 +33,7 @@ import { todayPP, stampPP, stampSecPP } from './utils/time';
 import { newRecordId } from './utils/ids';
 import { canMove, moveError, statusOf, onMove } from './utils/stages';
 import { csvFile } from './utils/csv';
+import { mergeServerBranches, withStaffNames } from './utils/branchMerge';
 import { deduplicateStaffList, normalizeStaffName, getStaffAliases } from './utils/staffUtils';
 import { fetchMvStaff, getCachedMvStaff, mvBranchCode, useMvStaff } from './services/mvStaffService';
 import { buildPpDirectoryScope, getControlledBranches, isPhnomPenhBranch, isUserInPhnomPenh } from './utils/fieldScope';
@@ -83,7 +84,7 @@ import {
 } from './components/RightDrawerShell';
 import { isSupabaseConfigured } from './lib/supabase';
 import { fetchDevicesFromSupabase, fetchDevicesChangedSince, sameDeviceRow, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, deleteHistoricalMerchantsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads, fetchPortalSettings, savePortalSettings } from './services/supabaseService';
-import { onPortalSync, emitPortalSync, type SyncDomain, type SyncInfo } from './utils/portalSync';
+import { createRefreshScheduler, onPortalSync, emitPortalSync, type SyncDomain, type SyncInfo } from './utils/portalSync';
 import { signOutEverywhere, clearLocalCaches } from './components/AuthGate';
 import {
   setErrorLoggerContext,
@@ -876,6 +877,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     return { list };
   }, [tryDeltaDevices]);
   const lastBranchesFetchAtRef = React.useRef<number>(0);
+  const lastCatchUpAtRef = React.useRef<number>(0);                       // last reload started by the live feed coming back
   const reloadFromServerOnce = useCallback(async (opts?: { full?: boolean }): Promise<boolean> => {
     versionAlias.current = new Map();
     const isAdminProfile = profile?.role === 'SUPER_ADMIN' || profile?.role === 'ADMIN';
@@ -904,16 +906,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
       ? fetchBranchesFromSupabase().then((srvBranches) => {
           if (srvBranches && srvBranches.length) {
             lastBranchesFetchAtRef.current = Date.now();
-            setBranches((prev) => {
-              const local = new Map(prev.map((b) => [b.id, b]));
-              return srvBranches.map((b) => ({
-                ...(local.get(b.id) || { staff: [], staffDetails: [] }),
-                id: b.id,
-                code: b.code,
-                name: b.id === '100' ? 'Head Office' : b.name,
-                region: b.region,
-              }));
-            });
+            setBranches((prev) => mergeServerBranches(prev, srvBranches));
           }
           return srvBranches;
         })
@@ -933,24 +926,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
           const bn = new Map((srvBranches || branchesRef.current).map((b) => [b.id, b.name]));
           const nextUsers = staffList.map((a: StaffAccount) => staffToUser(a, bn.get(a.branchId)));
           setUsers(nextUsers);
-          setBranches((prev) => {
-            const byBranch = new Map<string, string[]>();
-            for (const u of nextUsers) {
-              if (u.status === 'Suspended' || !isUserInPhnomPenh(u)) continue;
-              const bId = String(u.branchId).trim();
-              const displayName = u.name.trim();
-              if (!byBranch.has(bId)) byBranch.set(bId, []);
-              const list = byBranch.get(bId)!;
-              if (!list.includes(displayName)) list.push(displayName);
-            }
-            return prev.map((b) => {
-              const sList = byBranch.get(String(b.code).trim()) || byBranch.get(String(b.id).trim()) || [];
-              return {
-                ...b,
-                staff: staffList.length > 0 ? sList : deduplicateStaffList(b.staff || []),
-              };
-            });
-          });
+          setBranches((prev) => withStaffNames(prev, nextUsers));
         }
       });
     }
@@ -1018,12 +994,10 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
         if (alive && c !== null) applyPendingByType(c);
       });
 
-    // (22 Oct 2026) a burst of phone records is counted once, at most every 15 seconds (fewer server requests)
-    let countTimer: ReturnType<typeof setTimeout> | null = null;
-    const countPendingSoon = () => {
-      if (countTimer) return;
-      countTimer = setTimeout(() => { countTimer = null; countPending(); }, 15000);
-    };
+    // (22 Oct 2026) a burst of phone records is counted once. (24 Dec 2026) The first record shows after 3 seconds, the
+    // next ones at most every 30 seconds, and a tab in the background counts once when it is shown again. The person's own
+    // approvals are still counted at once (see the sync below).
+    const pendingCount = createRefreshScheduler(() => { void countPending(); }, { delayMs: 3000, minGapMs: 30_000 });
     // (22 Oct 2026, review) Live changes are collected and applied together once per frame: a burst of changes
     // (a dispatch of 50 units, a bulk approval) is one screen update, not 50 copies of the whole list. The feed is
     // opened BEFORE the first load, so a change made while the stock is loading is not lost; an older copy of a unit
@@ -1088,6 +1062,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
         },
         onReconnect: () => {
           // the live feed was down for a while: changes made meanwhile were missed
+          lastCatchUpAtRef.current = Date.now();
           reloadFromServer().then((ok) => setServerError(ok ? '' : 'The connection to the server is unstable. Please reload the page.'));
         },
       }
@@ -1115,12 +1090,12 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
         if (d && have && (have.rowVersion || 0) >= (d.rowVersion || 0)) pendingDev.delete(serial);
       });
       scheduleFlush();
-      unsubscribeField = subscribeToFieldEvents(() => countPendingSoon());
+      unsubscribeField = subscribeToFieldEvents(() => pendingCount.trigger(), { onBack: () => { void countPending(); } });
     })();
 
     return () => {
       alive = false;
-      if (countTimer) clearTimeout(countTimer);
+      pendingCount.dispose();
       if (flushHandle !== null) { try { cancelAnimationFrame(flushHandle); } catch { /* not a frame */ } }
       unsubscribe();
       unsubscribeField();
@@ -1206,6 +1181,8 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
       if (added) setReadNotifVersion((v) => v + 1);
     });
 
+    // (24 Dec 2026) every stock change of anybody re-read the lost-item numbers: others' changes now at most once a minute
+    const lostRefresh = createRefreshScheduler(refreshLostCounts, { delayMs: 350, minGapMs: 60_000 });
     const unsubBus = onPortalSync(
       ['branches', 'staff', 'materials', 'cc', 'field', 'devices', 'requisitions', 'settings'],
       (changed: Set<SyncDomain>, info: SyncInfo) => {
@@ -1216,16 +1193,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
           scheduleDomain('branches', 300, () => {
             void fetchBranchesFromSupabase().then((srvBranches) => {
               if (!alive || !srvBranches || !srvBranches.length) return;
-              setBranches((prev) => {
-                const local = new Map(prev.map((b) => [b.id, b]));
-                return srvBranches.map((b) => ({
-                  ...(local.get(b.id) || { staff: [], staffDetails: [] }),
-                  id: b.id,
-                  code: b.code,
-                  name: b.id === '100' ? 'Head Office' : b.name,
-                  region: b.region,
-                }));
-              });
+              setBranches((prev) => mergeServerBranches(prev, srvBranches));
             });
           });
         }
@@ -1236,32 +1204,11 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
               const bn = new Map((srvBranches || branchesRef.current).map((b) => [b.id, b.name]));
               const nextUsers = staffList.map((a: StaffAccount) => staffToUser(a, bn.get(a.branchId)));
               setUsers(nextUsers);
-              setBranches((prev) => {
-                const byBranch = new Map<string, string[]>();
-                for (const u of nextUsers) {
-                  if (u.status === 'Suspended' || !isUserInPhnomPenh(u)) continue;
-                  const bId = String(u.branchId).trim();
-                  const displayName = u.name.trim();
-                  if (!byBranch.has(bId)) byBranch.set(bId, []);
-                  const list = byBranch.get(bId)!;
-                  if (!list.includes(displayName)) list.push(displayName);
-                }
-                return prev.map((b) => {
-                  const sList = byBranch.get(String(b.code).trim()) || byBranch.get(String(b.id).trim()) || [];
-                  return {
-                    ...b,
-                    staff: staffList.length > 0 ? sList : deduplicateStaffList(b.staff || []),
-                  };
-                });
-              });
+              setBranches((prev) => withStaffNames(prev, nextUsers));
             });
           });
         }
-        if (changed.has('materials')) {
-          scheduleDomain('materials', 350, () => {
-            refreshLostCounts();
-          });
-        }
+        if (changed.has('materials')) lostRefresh.trigger(info);
         if (changed.has('cc')) {
           scheduleDomain('cc', 400, () => {
             void import('./services/ccService')
@@ -1306,6 +1253,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     return () => {
       alive = false;
       Object.values(timers).forEach((t) => window.clearTimeout(t));
+      lostRefresh.dispose();
       unsubAll();
       unsubNotifReads();
       unsubBus();
@@ -1338,12 +1286,20 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   useEffect(() => {
     if (!isSupabaseConfigured || !serverReady) return;
     const off = onTabReturn(() => { reloadFromServer().catch(() => {}); }, { minHiddenMs: 600_000 });
+    // (24 Dec 2026) The internet is back: the live feed reconnects and reloads what was missed (onReconnect). It used to be
+    // loaded twice, here and there. Only when the feed is not back within 8 seconds is the reload started here.
+    let onlineTimer = 0;
     const handleOnline = () => {
-      reloadFromServer().catch(() => {});
+      const since = Date.now();
+      window.clearTimeout(onlineTimer);
+      onlineTimer = window.setTimeout(() => {
+        if (lastCatchUpAtRef.current < since) reloadFromServer().catch(() => {});
+      }, 8000);
     };
     window.addEventListener('online', handleOnline);
     return () => {
       off();
+      window.clearTimeout(onlineTimer);
       window.removeEventListener('online', handleOnline);
     };
   }, [serverReady, reloadFromServer]);
@@ -3329,25 +3285,9 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
           const nextUsers = staffList.map((a: StaffAccount) => staffToUser(a, bn.get(a.branchId)));
           setUsers(nextUsers);
 
-          const byBranch = new Map<string, string[]>();
-          for (const u of nextUsers) {
-            if (u.status === 'Suspended' || !isUserInPhnomPenh(u)) continue;
-            const bId = String(u.branchId).trim();
-            const displayName = u.name.trim();
-            if (!byBranch.has(bId)) byBranch.set(bId, []);
-            const list = byBranch.get(bId)!;
-            if (!list.includes(displayName)) list.push(displayName);
-          }
-
           // (29 Oct 2026) devices are not rewritten to the directory spelling here (it saved them in a loop): see reloadFromServerOnce
 
-          return prev.map((b) => {
-            const sList = byBranch.get(String(b.code).trim()) || byBranch.get(String(b.id).trim()) || [];
-            return {
-              ...b,
-              staff: sList,
-            };
-          });
+          return withStaffNames(prev, nextUsers);
         });
       }
     } catch (err) {
