@@ -165,7 +165,7 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
           <p className="flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />
             <span>
-              One rule per sub-category. Distance is a straight line from the branch to the merchant. A branch without a location gives normal points (see Branch Codes).
+              One rule per sub-category. Distance is by road from the branch to the merchant (straight line until Google has answered, usually within an hour). A branch without a location gives normal points (see Branch Codes).
               <br />* Records of the last 30 days, counted per whole kilometre.{saved.rules[0]?.updated_by ? ` Updated by ${saved.rules[0].updated_by}.` : ''}
             </span>
           </p>

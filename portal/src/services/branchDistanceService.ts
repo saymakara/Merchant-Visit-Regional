@@ -5,7 +5,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { emitPortalSync } from '../utils/portalSync';
 import { clearKpiSummaryCache } from './kpiService';
-import type { DistanceRef } from '../utils/distance';
+import { recordKm, roadPlace, type DistanceRef, type RoadPlace } from '../utils/distance';
 
 const NOT_READY = 'The database part is not installed yet. Please run 20261223_03_branch_locations_distance_bonus.sql in Supabase.';
 async function call<T>(fn: string, args?: { p: object }): Promise<T> {
@@ -59,4 +59,46 @@ let refOnce: Promise<DistanceRef | null> | null = null;
 export function fetchDistanceRef(fresh = false): Promise<DistanceRef | null> {
   if (fresh || !refOnce) refOnce = call<DistanceRef>('branch_distance_ref').catch(() => { refOnce = null; return null; });
   return refOnce;
+}
+
+/**
+ * (27 Dec 2026) Road distances of the records on the page (SQL 16). The cells of one page ask together: one request, answers kept.
+ * null = the road is not known yet (or SQL 16 is not installed): the list shows the straight line. Asked again after 5 minutes.
+ */
+const roadKept = new Map<string, { km: number | null; at: number }>();
+let roadAsk: Map<string, { p: RoadPlace; done: ((km: number | null) => void)[] }> | null = null;
+const ROAD_AGAIN_MS = 5 * 60_000;
+export function clearRoadKm(): void { roadKept.clear(); }
+export function fetchRoadKm(p: RoadPlace): Promise<number | null> {
+  const key = `${p.b}|${p.a}|${p.o}`, hit = roadKept.get(key);
+  if (hit && (hit.km !== null || Date.now() - hit.at < ROAD_AGAIN_MS)) return Promise.resolve(hit.km);
+  return new Promise((done) => {
+    if (!roadAsk) { roadAsk = new Map(); setTimeout(() => { const m = roadAsk!; roadAsk = null; void sendRoadAsk(m); }, 20); }
+    const w = roadAsk.get(key);
+    if (w) w.done.push(done); else roadAsk.set(key, { p, done: [done] });
+  });
+}
+type Row = Parameters<typeof roadPlace>[0];
+/** the road distances of many records at once (exports, the "20 km or more" filter); then knownKm answers without waiting */
+export async function loadRoadKm(ref: DistanceRef | null, rows: Row[]): Promise<void> {
+  await Promise.all(rows.filter((e) => recordKm(ref, e) !== null).map((e) => fetchRoadKm(roadPlace(e))));
+}
+/** by road when known, else the straight line; never shorter than the straight line (as the KPI) */
+export function knownKm(ref: DistanceRef | null, e: Row): number | null {
+  const line = recordKm(ref, e), p = roadPlace(e);
+  return line === null ? null : Math.max(line, roadKept.get(`${p.b}|${p.a}|${p.o}`)?.km ?? 0);
+}
+async function sendRoadAsk(m: NonNullable<typeof roadAsk>): Promise<void> {
+  const all = [...m.entries()];
+  if (roadKept.size > 20_000) roadKept.clear();
+  for (let i = 0; i < all.length; i += 1000) {
+    const part = all.slice(i, i + 1000);
+    const { data } = await supabase.rpc('branch_road_km', { p: part.map(([, w]) => w.p) }).then((r) => r, () => ({ data: null }));
+    const kms = Array.isArray(data) ? (data as (number | null)[]) : [];
+    part.forEach(([key, w], n) => {
+      const km = typeof kms[n] === 'number' ? kms[n] : null;
+      roadKept.set(key, { km, at: Date.now() });
+      w.done.forEach((f) => f(km));
+    });
+  }
 }

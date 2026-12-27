@@ -26,10 +26,15 @@ export function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number
 }
 /** branch id -> [lat, lng], and the distance typed in Settings per product */
 export interface DistanceRef { branches: Record<string, [number, number]>; min_km: Record<string, number> }
-/** km from the branch of a record to its merchant; null when one of the two locations is not known (as in the KPI rule) */
-export function recordKm(ref: DistanceRef | null, e: { branchId?: string | null; branchText?: string | null; latitude: number | null; longitude: number | null }): number | null {
-  const b = ref?.branches[e.branchId || (e.branchText || '').trim().match(/^\d{3}/)?.[0] || ''];
+type Located = { branchId?: string | null; branchText?: string | null; latitude: number | null; longitude: number | null };
+const branchOf = (e: Located): string => e.branchId || (e.branchText || '').trim().match(/^\d{3}/)?.[0] || '';
+/** straight line from the branch of a record to its merchant; null when one of the two locations is not known (as in the KPI rule) */
+export function recordKm(ref: DistanceRef | null, e: Located): number | null {
+  const b = ref?.branches[branchOf(e)];
   const { latitude: la, longitude: ln } = e;
   if (!b || la === null || ln === null || la < 9 || la > 15 || ln < 102 || ln > 108) return null;
   return kmBetween(b[0], b[1], la, ln);
 }
+/** the place a road distance is kept for (branch and about 100 m), as in app.road_km (SQL 16) */
+export interface RoadPlace { b: string; a: number; o: number }
+export const roadPlace = (e: Located): RoadPlace => ({ b: branchOf(e), a: Math.floor((e.latitude ?? 0) * 1000), o: Math.floor((e.longitude ?? 0) * 1000) });

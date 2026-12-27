@@ -1,6 +1,6 @@
 // (23 Dec 2026) KPI distance bonus: extra points, never an extra task. Run: npx tsx tests/unit/distance_bonus.test.ts
 import { computeKpiPoints } from '../../src/utils/kpiPoints';
-import { countFrom, kmBetween, parseLatLng, recordKm, typedNumber } from '../../src/utils/distance';
+import { countFrom, kmBetween, parseLatLng, recordKm, roadPlace, typedNumber } from '../../src/utils/distance';
 import type { KpiPointRule, KpiRawCounts } from '../../src/services/kpiService';
 let fails = 0;
 const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -27,5 +27,6 @@ ok(kmBetween(11.5, 104.9, 11.68, 104.9) === 20.02 && kmBetween(11.5, 104.9, 11.5
 ok(recordKm(ref, { branchId: '402', latitude: 11.68, longitude: 104.9 }) === 20.02 && recordKm(ref, { branchId: null, branchText: '402-Any Branch', latitude: 11.68, longitude: 104.9 }) === 20.02, 'km of a record, also by the code in the branch name');
 ok(recordKm(ref, { branchId: '999', latitude: 11.6, longitude: 104.9 }) === null && recordKm(ref, { branchId: '402', latitude: null, longitude: null }) === null
   && recordKm(ref, { branchId: '402', latitude: 0, longitude: 0 }) === null && recordKm(null, { branchId: '402', latitude: 11.6, longitude: 104.9 }) === null, 'no location: no distance');
+ok(JSON.stringify(roadPlace({ branchId: null, branchText: '402-Any', latitude: 11.6809, longitude: 104.9 })) === '{"b":"402","a":11680,"o":104900}', 'place of a road distance: as in the database');
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log('ALL PASSED');
