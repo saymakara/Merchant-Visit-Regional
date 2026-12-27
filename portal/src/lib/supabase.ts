@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { monitoredFetch } from '../utils/perfMonitor';
+import { resilientFetch } from '../utils/resilientFetch';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey =
@@ -30,7 +30,8 @@ export const supabase: SupabaseClient = createClient(clientUrl, clientKey, {
   },
   global: {
     // (31 Oct 2026) times each request for Settings → System Health (nothing is sent anywhere)
-    fetch: monitoredFetch,
+    // (17 Dec 2026) and asks a READ again quietly when the database was only busy for a moment (utils/resilientFetch)
+    fetch: resilientFetch,
     headers: {
       'x-client-info': 'pos-sb-inventory-fast/2.0',
     },
