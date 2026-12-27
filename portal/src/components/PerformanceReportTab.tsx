@@ -279,23 +279,23 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
     sheets.push({ name: 'Summary', rows: sum, widths: [46, 12, 12, 12, 12], fit: true });
     // By Branch
     const gh = PERF_GROUPS.map((g) => ({ t: g.label, s: 16 }));
-    const br: XRow[] = [...head('Results by Branch', 4), { s: 2, w: 12, c: ['No.', 'Branch', { t: 'Staff', s: 16 }, ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }, { t: 'Change %', s: 16 }] }];
+    const br: XRow[] = [...head('Results by Branch', 4), { s: 2, w: 14, c: ['No.', 'Branch', { t: 'Staff', s: 16 }, ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }, { t: 'Change %', s: 16 }] }];
     byBranch.forEach((b, i) => {
       const t = perfTotal(b.cur), p = perfTotal(b.prev);
-      br.push({ s: 12, w: 12, c: [{ n: i + 1, s: 20 }, b.branch, { n: b.staff }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(b.cur, g.keys) })), { n: t }, { n: p }, { t: changeText(t, p).text, s: 12 }] });
+      br.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, b.branch, { n: b.staff }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(b.cur, g.keys) })), { n: t }, { n: p }, { t: changeText(t, p).text, s: 12 }] });
     });
-    br.push({ s: 5, w: 12, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
-    sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
+    br.push({ s: 5, w: 14, c: ['', 'Total', { n: byBranch.reduce((a, b) => a + b.staff, 0) }, ...PERF_GROUPS.map((g) => ({ n: sumKeys(totals.cur, g.keys) })), { n: tc }, { n: tp }, { t: changeText(tc, tp).text, s: 5 }] });
+    sheets.push({ name: 'By Branch', rows: br, widths: [6, 30, 8, 9, 11, 10, 11, 9, 11, 12, 12, 10, 11, 10], freeze: 5, filter: true, filterRow: 5, fit: true });
     // By Staff
-    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 14, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Supervisor', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
+    const st: XRow[] = [...head('Results by Staff', 4), { s: 2, w: 15, c: ['No.', 'Staff ID', 'Staff Name', 'Branch', 'Supervisor', ...gh, { t: 'Total', s: 16 }, { t: 'Previous', s: 16 }] }];
     staffRows.forEach((s, i) => {
-      st.push({ s: 12, w: 14, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.supervisor || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
+      st.push({ s: 12, w: 15, c: [{ n: i + 1, s: 20 }, s.id, s.name, s.branch, s.supervisor || '—', ...PERF_GROUPS.map((g) => ({ n: sumKeys(s.cur, g.keys) })), { n: perfTotal(s.cur) }, { n: perfTotal(s.prev) }] });
     });
-    sheets.push({ name: 'By Staff', rows: st, widths: [6, 10, 26, 24, 20, 8, 10, 10, 10, 9, 11, 10, 9, 10], freeze: 5, filter: true, filterRow: 5 });
+    sheets.push({ name: 'By Staff', rows: st, widths: [6, 10, 26, 24, 20, 8, 10, 10, 10, 9, 11, 11, 10, 9, 10], freeze: 5, filter: true, filterRow: 5 });
     // Booth Events
     const bt: XRow[] = [...head('Booth Event Results', 4), { s: 2, w: 12, c: ['No.', 'Date', 'Booth', 'Booth Tag', 'Owner', { t: 'Staff', s: 16 }, { t: 'KHQR New', s: 16 }, { t: 'KHQR Repl.', s: 16 }, { t: 'Visits', s: 16 }, { t: 'Onboarding', s: 16 }, { t: 'Acc. Opening', s: 16 }, { t: 'Total', s: 16 }] }];
     (data.booths || []).forEach((b, i) => {
-      bt.push({ s: 12, w: 12, c: [{ n: i + 1, s: 20 }, dayLong(b.day), b.name, b.tag, b.owner, { n: b.staff }, { n: b.qr_new }, { n: b.qr_rep }, { n: b.visits }, { n: b.onb }, { n: b.acc }, { n: b.qr_new + b.qr_rep + b.visits }] });
+      bt.push({ s: 12, w: 12, c: [{ n: i + 1, s: 20 }, dayLong(b.day), b.name, b.tag, b.owner, { n: b.staff }, { n: b.qr_new }, { n: b.qr_rep }, { n: b.visits }, { n: b.onb }, { n: b.acc }, { n: b.qr_new + b.qr_rep + b.visits + b.onb + b.acc }] });
     });
     sheets.push({ name: 'Booth Events', rows: bt, widths: [6, 13, 28, 20, 18, 8, 10, 10, 9, 11, 12, 9], freeze: 5, filter: true, filterRow: 5 });
     const bm: XRow[] = [...head('Booth Event Results by Staff', 4), { s: 2, w: 11, c: ['Date', 'Booth', 'Staff ID', 'Staff Name', 'Branch', 'Hours', { t: 'KHQR New', s: 16 }, { t: 'KHQR Repl.', s: 16 }, { t: 'Visits', s: 16 }, { t: 'Onboarding', s: 16 }, { t: 'Acc. Opening', s: 16 }] }];
@@ -429,7 +429,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       <ReportStatus busy={busy} at={view?.at ?? null} sameView={sameView} muted={muted} />
       <div className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
       {/* KPI cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3" aria-busy={loading}>
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3" aria-busy={loading}>
         {CARDS.map((c) => {
           const cur = c.keys === 'total' ? perfTotal(totals.cur) : sumKeys(totals.cur, c.keys);
           const prev = c.keys === 'total' ? perfTotal(totals.prev) : sumKeys(totals.prev, c.keys);
@@ -637,7 +637,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                           <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
                           <td className={`${td} text-right tabular-nums`}>{b.onb}</td>
                           <td className={`${td} text-right tabular-nums`}>{b.acc}</td>
-                          <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits}</td>
+                          <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits + b.onb + b.acc}</td>
                         </tr>
                         {open && b.members.map((m) => (
                           <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
@@ -650,7 +650,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                             <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
                             <td className={`${td} text-right tabular-nums`}>{m.onb}</td>
                             <td className={`${td} text-right tabular-nums`}>{m.acc}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits}</td>
+                            <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits + m.onb + m.acc}</td>
                           </tr>
                         ))}
                       </React.Fragment>

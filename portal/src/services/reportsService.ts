@@ -53,14 +53,32 @@ export interface PerfReport {
   people?: PerfPerson[];   // everyone in the report, for the Staff drop-down
 }
 
-export function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; zone_lead?: string; staff?: string }): Promise<PerfReport> {
-  return call<PerfReport>('perf_report', { p: args });
+/** (27 Dec 2026) Cross-Sales counts on its own: the database's Merchant Visits also hold New KHQR Onboarding and Account Opening,
+ *  so these are taken out of them here, once per answer. Total Activities stays the same. */
+function splitCrossSales(r: PerfReport): PerfReport {
+  const own = (c?: { visits?: number; onb?: number; acc?: number }) => { if (c?.visits) c.visits -= (c.onb || 0) + (c.acc || 0); };
+  (r.staff || []).forEach((s) => { own(s.cur); own(s.prev); });
+  (r.booths || []).forEach((b) => { own(b); (b.members || []).forEach((m) => own(m)); });
+  [r.daily, r.pdaily].forEach((rows) => {
+    const cross = new Map<string, number>();
+    (rows || []).forEach((x) => { if (x.k === 'onb' || x.k === 'acc') cross.set(x.d, (cross.get(x.d) || 0) + x.n); });
+    (rows || []).forEach((x) => { if (x.k === 'visits') x.n -= cross.get(x.d) || 0; });
+  });
+  return r;
+}
+
+export async function fetchPerfReport(args: { from: string; to: string; pfrom: string; pto: string; branch?: string; zone_lead?: string; staff?: string }): Promise<PerfReport> {
+  return splitCrossSales(await call<PerfReport>('perf_report', { p: args }));
 }
 
 /** quick = the last result of this view, if there is one, with its age in seconds; otherwise fresh figures (age 0).
  *  prev: this view as it was on the days before, used only when quick finds nothing of today. Without SQL 14: the call used before. */
 export async function fetchPerfPage(args: Parameters<typeof fetchPerfReport>[0], quick: boolean, prev: object[] = []): Promise<{ age: number; r: PerfReport }> {
-  try { return await call('perf_page', { p: quick && prev.length ? { ...args, quick, prev } : { ...args, quick } }); } catch (e: any) {
+  try {
+    const got = await call<{ age: number; r: PerfReport }>('perf_page', { p: quick && prev.length ? { ...args, quick, prev } : { ...args, quick } });
+    splitCrossSales(got.r);
+    return got;
+  } catch (e: any) {
     if (String(e?.message || '') !== NOT_READY) throw e;
     return { age: 0, r: await fetchPerfReport(args) };
   }
@@ -86,21 +104,21 @@ export const PERF_SECTIONS: Array<{ title: string; short: string; lines: PerfLin
     { k: 'sbRet', label: 'Return & Terminate' }] },
   { title: 'Static KHQR Operation', short: 'Static KHQR', lines: [
     { k: 'qrNew', label: 'KHQR New Installation' }, { k: 'qrRep', label: 'KHQR Replacement' }] },
-  // (19 Dec 2026) Merchant Visit: its own section, one line per activity. Onboarding and Account Opening stay under Cross-Sales,
-  // Booth / VIP / Credit Card Delivery in their own sections; the section figure is every Merchant Visit.
+  // (19 Dec 2026) Merchant Visit: its own section, one line per activity. Onboarding and Account Opening count under Cross-Sales,
+  // Booth / VIP / Credit Card Delivery in their own sections; the section figure is every other Merchant Visit.
   { title: 'Merchant Visit', short: 'Merchant Visit', total: ['visits'], mv: true, lines: [
     { k: 'giant', label: 'Giant KHQR Reviews' }, { k: 'qrFix', label: 'KHQR Issue Fixes' }] },
   { title: 'Cross-Sales', short: 'Cross-Sales', lines: [
-    { k: 'onb', label: 'New KHQR Onboarding', sub: true }, { k: 'acc', label: 'Account Openings', sub: true }] },
+    { k: 'onb', label: 'New KHQR Onboarding' }, { k: 'acc', label: 'Account Openings' }] },
   { title: 'Credit Card', short: 'Credit Card', lines: [
     { k: 'ccChk', label: 'Merchants Checked' }, { k: 'ccOnb', label: 'Merchants Onboarded', sub: true }, { k: 'ccDel', label: 'Cards Delivered' }] },
   { title: 'Promotion / Booth Events', short: 'Booth / VIP', lines: [
     { k: 'booth', label: 'Booth Events' }, { k: 'vip', label: 'Standby VIP' }] },
 ];
 
-/** Every activity once (as the app's total): Giant KHQR, KHQR Issue, onboarding and account openings are visits already. */
+/** Every activity once (as the app's total): Giant KHQR and KHQR Issue are visits already. */
 export const PERF_TOTAL_KEYS: PerfKey[] = ['posNew', 'posRep', 'posFix', 'posMnt', 'posBat', 'posTrn', 'posRet', 'posOff',
-  'sbNew', 'sbRep', 'sbFix', 'sbMnt', 'sbRet', 'qrNew', 'qrRep', 'visits', 'ccChk', 'ccDel', 'booth', 'vip'];
+  'sbNew', 'sbRep', 'sbFix', 'sbMnt', 'sbRet', 'qrNew', 'qrRep', 'visits', 'onb', 'acc', 'ccChk', 'ccDel', 'booth', 'vip'];
 
 /** The columns of the branch / staff tables (as the app's branch report). */
 export const PERF_GROUPS: Array<{ id: string; label: string; keys: PerfKey[] }> = [
@@ -109,6 +127,7 @@ export const PERF_GROUPS: Array<{ id: string; label: string; keys: PerfKey[] }> 
   { id: 'qrNew', label: 'KHQR New', keys: ['qrNew'] },
   { id: 'qrRep', label: 'KHQR Repl.', keys: ['qrRep'] },
   { id: 'visits', label: 'Visits', keys: ['visits'] },
+  { id: 'cross', label: 'Cross-Sales', keys: ['onb', 'acc'] },
   { id: 'cc', label: 'Credit Card', keys: ['ccChk', 'ccDel'] },
   { id: 'booth', label: 'Booth / VIP', keys: ['booth', 'vip'] },
 ];
