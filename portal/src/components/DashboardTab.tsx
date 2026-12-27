@@ -4408,9 +4408,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
           <div className="flex-1 px-5 pb-4 flex flex-col">
             {kpiPending ? (
-              <div className="flex-1 flex flex-col gap-3 pt-2" aria-busy="true">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className={`h-7 rounded-lg animate-pulse ${isLight ? 'bg-slate-100' : 'bg-white/5'}`} />
+              <div className="flex-1 flex flex-col gap-1.5 pt-1" aria-busy="true">
+                {Array.from({ length: 10 }).map((_, i) => (
+                  <div key={i} className={`h-9 rounded-[11px] animate-pulse ${isLight ? 'bg-slate-100' : 'bg-white/5'}`} />
                 ))}
               </div>
             ) : !branchLeaders || branchLeaders.rows.length === 0 ? (
@@ -4418,24 +4418,26 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 No tasks in this period
               </div>
             ) : (
-              <ol className="flex flex-col gap-2.5 pt-1" aria-label="Top branches by tasks">
+              <ol className="flex-1 flex flex-col gap-1.5 pt-1" aria-label="Top branches by tasks">
                 {branchLeaders.rows.map((b, i) => {
                   const max = branchLeaders.rows[0].total || 1;
-                  // (23 Dec 2026) one bar per branch; the channel figures show when the pointer is on the row
+                  // (27 Dec 2026) each row is filled by its share of the first branch; the channel figures show when the pointer is on it
                   const detail = ([['KHQR', b.khqr], ['POS Terminal', b.pos], ['Sound Box', b.sb], ['Merchant Visit', b.mv], ['Credit Card', b.cc], ['Other', b.other]] as const)
                     .filter(([, n]) => n > 0).map(([l, n]) => `${l}: ${fmtNum(n)}`).join(' · ');
                   return (
-                    <li key={b.id} title={detail} className="flex gap-2.5">
-                      <span className={`w-5 shrink-0 text-center text-[12px] leading-[19px] tabular-nums ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>{i + 1}</span>
-                      <div className="flex-1 min-w-0 flex flex-col gap-1">
-                        <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
-                          <span className={`truncate font-medium ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>{b.name}</span>
-                          <span className={`shrink-0 tabular-nums font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>{fmtNum(b.total)}</span>
-                        </div>
-                        <div className={`h-1.5 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-white/5'}`}>
-                          <div className="h-full rounded-full bg-[#1e6091]" style={{ width: `${(b.total / max) * 100}%` }} />
-                        </div>
-                      </div>
+                    <li
+                      key={b.id}
+                      title={detail}
+                      className={`relative flex-1 min-h-9 max-h-12 flex items-center gap-2 pl-2 pr-3.5 rounded-[11px] overflow-hidden ${isLight ? 'bg-slate-50' : 'bg-white/5'}`}
+                    >
+                      <span
+                        className={`absolute inset-y-0 left-0 rounded-[11px] bg-gradient-to-r ${isLight ? 'from-[#cfe4f1] to-[#e4f1f8]' : 'from-sky-400/30 to-sky-400/15'}`}
+                        style={{ width: `${(b.total / max) * 100}%`, opacity: 1 - i * 0.065 }}
+                        aria-hidden="true"
+                      />
+                      <span className={`relative w-5 shrink-0 text-center text-[12px] font-semibold tabular-nums ${isLight ? 'text-[#4f6d85]' : 'text-slate-400'}`}>{i + 1}</span>
+                      <span className={`relative flex-1 min-w-0 truncate text-[12.5px] font-medium ${isLight ? 'text-[#1f3a52]' : 'text-slate-200'}`}>{b.name}</span>
+                      <span className={`relative shrink-0 tabular-nums text-[12.5px] font-bold ${isLight ? 'text-[#12293d]' : 'text-white'}`}>{fmtNum(b.total)}</span>
                     </li>
                   );
                 })}
