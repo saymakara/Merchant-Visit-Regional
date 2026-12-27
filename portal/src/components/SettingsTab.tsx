@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { LogoPageTab } from './LogoPageTab';
 import { KpiRulesAdminSection } from './KpiRulesAdminSection';
+import { TelegramSwitchCard } from './TelegramSwitchCard';
 import { KhqrRetentionSection } from './KhqrRetentionSection';
 import { KpiPointRule, KpiTargets, fetchFastKpiSettings, getCachedKpiSettings } from '../services/kpiService';
 import { onPortalSync } from '../utils/portalSync';
@@ -582,9 +583,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       case 'security':
         return {
           icon: <Lock className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
-          title: IS_REGIONAL ? 'Security & Branding' : 'Security, Branding & Telegram',
+          title: 'Security, Branding & Telegram',
           subtitle: IS_REGIONAL ? 'Access Controls & Institution Identity' : 'Access Controls & Bot Notifications',
-          desc: IS_REGIONAL ? 'Configure session security and institutional branding.' : 'Configure notification channels, Telegram bot alerts, audit log policies, and institutional access security.',
+          desc: IS_REGIONAL ? 'Configure session security, institutional branding and Telegram sending.' : 'Configure notification channels, Telegram bot alerts, audit log policies, and institutional access security.',
         };
       case 'health':
         return {
@@ -680,7 +681,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               badge: `${currentCustomFields.filter((f) => f.enabled).length} Active`,
             },
             { id: 'data' as const, label: 'Data Backup, Export & Reset', icon: Database, accent: 'text-blue-600 dark:text-blue-400' },
-            { id: 'security' as const, label: IS_REGIONAL ? 'Security & Branding' : 'Security, Branding & Telegram', icon: Lock, accent: 'text-rose-600 dark:text-rose-400' },
+            { id: 'security' as const, label: 'Security, Branding & Telegram', icon: Lock, accent: 'text-rose-600 dark:text-rose-400' },
             { id: 'health' as const, label: 'System Health', icon: Activity, accent: 'text-emerald-600 dark:text-emerald-400' },
           ]).filter(({ id }) => settingsTabShown(id)).map(({ id, label, icon: Icon, accent, badge }) => {
             const isActive = shownSubTab === id;
@@ -2225,6 +2226,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>}
               </div>
             </div>
+
+            {/* (27 Dec 2026) Regional: Send to Telegram On / Off, Super Admin only */}
+            {IS_REGIONAL && role === 'SUPER_ADMIN' && <TelegramSwitchCard toast={(m) => onToast?.(m)} />}
 
             {/* TWO-COLUMN TELEGRAM DASHBOARD: Bot Config on Left, Regional Groups on Right */}
             {/* (12 Dec 2026) Regional portal: no Telegram bot - the bot and team-group cards are not shown */}
