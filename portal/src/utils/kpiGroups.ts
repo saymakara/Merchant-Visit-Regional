@@ -20,7 +20,15 @@ const GROUPS: Record<string, string[]> = {
 };
 const ORDER = Object.keys(GROUPS);
 const BY_CODE = new Map(ORDER.flatMap((g) => GROUPS[g].map((c) => [c, g] as const)));
-const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Other'];
+const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Team-Lead', 'Other', 'Back Office'];
+
+const displayCategory = (r: { code: string; category: string }): string =>
+  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Team-Lead' : r.category;
+
+const catRank = (r: { code: string; category: string }): number => {
+  const i = CATEGORY_ORDER.indexOf(displayCategory(r));
+  return i < 0 ? CATEGORY_ORDER.indexOf('Other') : i;
+};
 
 /** A task added by hand has no fixed place: its name decides, else "Others". */
 const guess = (name: string): string =>
@@ -50,12 +58,92 @@ const rank = (group: string): number => {
 
 type SortableRule = GroupedRule & { category: string; sortOrder: number };
 
-/** Matrix order: the items of one category and sub-category stay together. */
+/** Matrix order: field categories first, Team-Lead next, Back Office tasks at the bottom by default. */
 export function compareKpiRules(a: SortableRule, b: SortableRule): number {
   const ga = kpiSubCategory(a), gb = kpiSubCategory(b);
-  return (CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
+  return (catRank(a) - catRank(b))
     || (rank(ga) - rank(gb))
     || ga.localeCompare(gb)
     || (a.sortOrder - b.sortOrder)
     || a.code.localeCompare(b.code);
+}
+
+/** Concise one-line Verification & Source Rule labels for the KPI Point Matrix (full DB text stays in hover title). */
+const SHORT_RULE_DESC: Record<string, string> = {
+  POS_INSTALL: 'Approved POS installation',
+  POS_INTEGRATED: 'Approved integrated POS install',
+  POS_REPLACE: 'Approved POS replacement',
+  POS_BATTERY: 'Approved battery replacement',
+  POS_MAINT: 'POS operational support (app)',
+  POS_OP_INSPECT: 'POS inspection at merchant',
+  POS_OP_TRAIN: 'Merchant staff training',
+  POS_OP_PAPER: 'Paper roll delivery',
+  POS_OP_ADD_MAT: 'Add POS materials',
+  POS_OP_RET_MAT: 'Return POS materials',
+  POS_OP_OTHERS: 'Other POS support',
+  POS_INACTIVE: 'POS inactive maintenance',
+  POS_RETURN: 'POS terminal returned',
+  POS_ADAPTOR: 'POS adaptor delivery',
+  POS_STAND: 'POS stand setup',
+  POS_DOCK: 'Charging dock install',
+  POS_FAR_BONUS: 'POS distance bonus',
+  MV_POS_OFFLINE_COUNT: 'POS offline count (app)',
+  SB_INSTALL: 'Approved Sound Box install',
+  SB_REPLACE: 'Approved Sound Box replacement',
+  SB_MAINTENANCE: 'Approved Sound Box maintenance',
+  SB_MAINT: 'Sound Box support (app)',
+  SB_OP_INSPECT: 'Sound Box inspection',
+  SB_OP_TRAIN: 'Sound Box staff training',
+  SB_OP_BATTERY: 'Sound Box battery swap',
+  SB_OP_ADD_MAT: 'Add Sound Box materials',
+  SB_OP_RET_MAT: 'Return Sound Box materials',
+  SB_OP_REP_MAT: 'Replace Sound Box materials',
+  SB_OP_REPLACE_MAT: 'Replace Sound Box materials',
+  SB_OP_CONFIG: 'Sound Box configuration (app)',
+  SB_OP_OTHERS: 'Other Sound Box support',
+  SB_RETURN: 'Sound Box returned',
+  SB_ADAPTOR: 'Sound Box adaptor delivery',
+  SB_FAR_BONUS: 'Sound Box distance bonus',
+  KHQR_INSTALL: 'New KHQR installation',
+  KHQR_REPLACE: 'KHQR stand replacement',
+  KHQR_PRINT_LAMINATE: 'Print & laminate QR kit',
+  KHQR_MATERIAL: 'KHQR material issued',
+  KHQR_FAR_BONUS: 'KHQR distance bonus',
+  CC_PRIMARY: 'Approved primary card',
+  CC_SUPP: 'Approved supplementary card',
+  CC_ONBOARD_FAIL: 'Onboarding failed (app)',
+  MV_DELIVERY_MERCHANT_CREDIT_CARD: 'Credit card delivered (app)',
+  MV_BOOTH_EVENT_FULL_DAY: 'Booth event (full day)',
+  MV_BOOTH_EVENT_HALF_DAY: 'Booth event (half day)',
+  MV_STANDBY_VIP_FULL_DAY: 'Standby VIP (full day)',
+  MV_STANDBY_VIP_HALF_DAY: 'Standby VIP (half day)',
+  MV_QR_API_INSPECTION: 'QR API inspection (app)',
+  TL_BRANCHES: 'Daily Zone-Lead check-in',
+};
+
+export function shortRuleDescription(rule: { code: string; subCategory: string; description?: string }): string {
+  const mapped = SHORT_RULE_DESC[rule.code];
+  if (mapped) return mapped;
+  const raw = (rule.description || '').trim();
+  if (!raw) return 'Verified record';
+  if (rule.code.startsWith('MV_HO_')) return raw;
+
+  let text = raw
+    .replace(/\s*[-–—]\s*added by sync[\s\S]*$/i, '')
+    .replace(/\s*\(per submission\s*\/\s*outlet\)/gi, '')
+    .replace(/\s*\([^)]{16,}\)\s*$/g, '')
+    .trim();
+
+  const mvPref = /^Merchant Visit app:\s*/i;
+  if (mvPref.test(text)) {
+    const body = text.replace(mvPref, '').trim();
+    if (body.toLowerCase() === rule.subCategory.trim().toLowerCase()) return 'Merchant Visit app';
+    return body.replace(/^(POS|SB)\s+Request\s*>\s*/i, '') + ' (app)';
+  }
+  const opPref = /^(POS|Sound Box)\s+Operational Support:\s*/i;
+  if (opPref.test(text)) {
+    const body = text.replace(opPref, '').trim();
+    return body.toLowerCase() === rule.subCategory.trim().toLowerCase() ? 'Operational Support (app)' : body;
+  }
+  return text || 'Verified record';
 }

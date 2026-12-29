@@ -304,7 +304,7 @@ const STATIC_SUBCATEGORY_DEFS: ReadonlyArray<{
   { code: 'SB_MAINT', category: 'Sound Box', defaultLabel: 'Sound Box Operational Support', unit: 'visits', getCount: (r) => r.sbMaint || 0 },
   { code: 'SB_OP_INSPECT', category: 'Sound Box', defaultLabel: 'SB Inspection', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_INSPECT']) || 0 },
   { code: 'SB_OP_TRAIN', category: 'Sound Box', defaultLabel: 'SB Refresh Training', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_TRAIN']) || 0 },
-  { code: 'SB_OP_BATTERY', category: 'Sound Box', defaultLabel: 'Battery Replacement', unit: 'batteries', getCount: (r) => Number(r.extra?.['SB_OP_BATTERY']) || 0 },
+  { code: 'SB_OP_BATTERY', category: 'Sound Box', defaultLabel: 'SB Battery Replacement', unit: 'batteries', getCount: (r) => Number(r.extra?.['SB_OP_BATTERY']) || 0 },
   { code: 'SB_OP_ADD_MAT', category: 'Sound Box', defaultLabel: 'Add Material', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_ADD_MAT']) || 0 },
   { code: 'SB_OP_RET_MAT', category: 'Sound Box', defaultLabel: 'Returns Material', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_RET_MAT']) || 0 },
   { code: 'SB_OP_OTHERS', category: 'Sound Box', defaultLabel: 'Others (SB Support)', unit: 'visits', getCount: (r) => Number(r.extra?.['SB_OP_OTHERS']) || 0 },
@@ -5453,11 +5453,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         aria-label="KPI Performance statistics"
       >
         <div className="relative z-20 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="min-w-0 pl-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <div className="min-w-0 pl-0.5">
             <h1 className="text-[21px] sm:text-[22px] sm:whitespace-nowrap font-bold tracking-[-0.03em] leading-tight text-[#0b1f33]">
               KPI Performance
             </h1>
-            <p className="text-xs font-medium text-slate-500 xl:hidden 2xl:block">Branch &amp; Staff Analytics</p>
           </div>
 
           <div className="flex flex-wrap xl:flex-nowrap xl:justify-end items-center gap-1.5 shrink-0">

@@ -467,7 +467,7 @@ const DEFAULT_KPI_RULES: KpiPointRule[] = [
   { code: 'SB_MAINT', category: 'Sound Box', subCategory: 'Sound Box Operational Support', description: 'Sound Box operational support, sound check & QR stand inspection', points: 2, unit: 'per visit', active: true, isSystem: true, sortOrder: 60, updatedBy: null, updatedAt: null },
   { code: 'SB_OP_INSPECT', category: 'Sound Box', subCategory: 'SB Inspection', description: 'Sound Box Operational Support: SB Inspection at merchant counter', points: 2, unit: 'per visit', active: true, isSystem: true, sortOrder: 61, updatedBy: null, updatedAt: null },
   { code: 'SB_OP_TRAIN', category: 'Sound Box', subCategory: 'SB Refresh Training', description: 'Sound Box Operational Support: SB Refresh Training for merchant staff', points: 2, unit: 'per visit', active: true, isSystem: true, sortOrder: 62, updatedBy: null, updatedAt: null },
-  { code: 'SB_OP_BATTERY', category: 'Sound Box', subCategory: 'Battery Replacement', description: 'Sound Box Operational Support: Battery replacement in the field', points: 2, unit: 'per battery', active: true, isSystem: true, sortOrder: 63, updatedBy: null, updatedAt: null },
+  { code: 'SB_OP_BATTERY', category: 'Sound Box', subCategory: 'SB Battery Replacement', description: 'Sound Box Operational Support: Battery replacement in the field', points: 2, unit: 'per battery', active: true, isSystem: true, sortOrder: 63, updatedBy: null, updatedAt: null },
   { code: 'SB_OP_ADD_MAT', category: 'Sound Box', subCategory: 'Add Material', description: 'Sound Box Operational Support: Add Sound Box material / QR collateral', points: 1, unit: 'per visit', active: true, isSystem: true, sortOrder: 64, updatedBy: null, updatedAt: null },
   { code: 'SB_OP_RET_MAT', category: 'Sound Box', subCategory: 'Returns Material', description: 'Sound Box Operational Support: Returns of Sound Box material', points: 1, unit: 'per visit', active: true, isSystem: true, sortOrder: 65, updatedBy: null, updatedAt: null },
   { code: 'SB_OP_OTHERS', category: 'Sound Box', subCategory: 'Others (SB Support)', description: 'Sound Box Operational Support: Other Sound Box field requests', points: 1, unit: 'per visit', active: true, isSystem: true, sortOrder: 66, updatedBy: null, updatedAt: null },
@@ -935,10 +935,12 @@ export async function fetchFastKpiSettings(force = false): Promise<KpiSettingsDa
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapRule(r: any): KpiPointRule {
+  const code = String(r.code || '');
+  const rawSub = String(r.sub_category || '');
   return {
-    code: String(r.code || ''),
+    code,
     category: (r.category || 'Other') as KpiCategory,
-    subCategory: String(r.sub_category || ''),
+    subCategory: code === 'SB_OP_BATTERY' && rawSub === 'Battery Replacement' ? 'SB Battery Replacement' : rawSub,
     itemGroup: String(r.item_group || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
