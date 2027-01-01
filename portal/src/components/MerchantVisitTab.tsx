@@ -443,17 +443,18 @@ const Kpi: React.FC<{ icon: React.ElementType; label: string; value: number | un
 /* (7 Nov 2026) Edit: every answer of the visit, in the form's order (the Merchant Visit app's Sheet columns). */
 const VISIT_ORDER = ['Activity Type', 'Tag', 'Booth Owner', 'Booth Owner Other', 'Booth Tag', 'Booth Name', 'Booth Date', 'Booth Hours', 'Booth Duration', 'Distance From Branch',
   'VIP Location', 'VIP Location Other', 'VIP Hours', 'Standby Type',   // (18 Nov 2026) Booth Event / Standby VIP Merchant answers
-  'Merchant Name', 'MID or Acc Number', 'Phone Number', 'Business Type', 'Location', 'Khan', 'Latitude', 'Longitude', 'Address', 'Product Types', 'Remarks'];
-const VISIT_ACTIVITIES = ['Account Opening', 'QR Merchant Onboarding', 'Declined – Cash Only (No QR)', 'KHQR Issue', 'Mobile Phone Support', "Other Bank's Promo",
+  'Merchant Name', 'MID or Acc Number', 'Call Result', 'Number of QR', 'Failed Attempts', 'KHQR Record', 'Phone Number', 'Contact Number', 'Business Type', 'Location', 'Khan', 'Latitude', 'Longitude', 'Address', 'Product Types', 'Remarks'];
+const VISIT_ACTIVITIES = ['Account Opening', 'QR Merchant Onboarding', 'Referral Loan', 'Declined – Cash Only (No QR)', 'KHQR Issue', 'Mobile Phone Support', "Other Bank's Promo",
   'KHQR in Good Condition', 'Key Merchant Visit', 'PaySound / Alert Telegram', 'On-site ATM Location', 'Bring Document to Merchant',
-  'Market Coverage', 'Review Giant QR', 'Gasoline KHQR Logo', 'Payway Inspection', 'Return & Terminate QR', 'QR Refreshment', 'Add Dual CCY', 'QR API Inspection', 'Booth Event', 'Standby VIP Merchant', 'Delivery Merchant Credit Card'];   // (4 Dec 2026) + Delivery Merchant Credit Card (MV 4.13, Credit Card tab)   // (20 Nov 2026) + Return & Terminate QR (an app activity since 3.98)
+  'Market Coverage', 'Giant QR Installation', 'Review Giant QR', 'Gasoline KHQR Logo', 'Payway Inspection', 'Return & Terminate QR', 'QR Refreshment', 'Add Dual CCY', 'QR API Inspection', 'KYC', 'KHQR Follow-up Call', 'Booth Event', 'Standby VIP Merchant', 'Delivery Merchant Credit Card'];   // (4 Dec 2026) + Delivery Merchant Credit Card (MV 4.13, Credit Card tab)   // (20 Nov 2026) + Return & Terminate QR (an app activity since 3.98)
+const CALL_RESULTS = ['Success', 'Not Success'];   // KHQR Follow-up Call: only Success earns points
 const DAY_TYPES = ['Full Day', 'Half Day'];   // (19 Nov 2026) Booth Event / Standby VIP: counted on the KPI as Full Day / Half Day
 function visitEditFields(v: MvVisit): EditField[] {
   const a: Record<string, string> = { ...v.answers };
   if (!('Remarks' in a)) a.Remarks = v.remarks || '';
   const keys = Object.keys(a).sort((x, y) => { const i = VISIT_ORDER.indexOf(x), j = VISIT_ORDER.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
   return keys.map((k) => ({ key: 'answers.' + k, label: k, value: a[k], multiline: /^(remarks|address)$/i.test(k),
-    options: k === 'Activity Type' ? VISIT_ACTIVITIES : k === 'Booth Duration' || k === 'Standby Type' ? DAY_TYPES : undefined }));
+    options: k === 'Activity Type' ? VISIT_ACTIVITIES : k === 'Booth Duration' || k === 'Standby Type' ? DAY_TYPES : k === 'Call Result' ? CALL_RESULTS : undefined }));
 }
 
 const VisitRow = memo(function VisitRow({ v, distRef, no, open, onToggle, checked, onCheck, onEdit }: {

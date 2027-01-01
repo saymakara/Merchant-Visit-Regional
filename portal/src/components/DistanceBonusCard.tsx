@@ -6,15 +6,18 @@ import {
   fetchDistanceSettings, saveDistanceSettings,
   type DistanceSettings,
 } from '../services/branchDistanceService';
+import { matrixCategory } from '../utils/kpiGroups';
 import { countFrom, typedNumber } from '../utils/distance';
 
 /**
  * (23 Dec 2026) Regional portal, Settings > KPI Points & Rules (Super Admin): extra KPI points when a record is far
- * from the branch. One rule per KPI sub-category; the distance and the points are typed freely. Rules can be added and
+ * from the branch. One rule per KPI item; the distance and the points are typed freely. Rules can be added and
  * deleted; nothing changes until Save rules.
  */
 /** code: null while a new rule is not saved */
 type Row = { code: string | null; id: string; name: string; active: boolean; km: string; pts: string; base: number | null };
+/** the groups of the KPI table, so an item is found in the same place */
+const group = (o: { base_code: string; category: string }) => matrixCategory({ code: o.base_code, category: o.category });
 const trim = (n: number) => String(Math.round(n * 100) / 100);
 const rowsOf = (s: DistanceSettings): Row[] =>
   s.rules.map((r) => ({ code: r.code, id: r.base_code, name: r.name, active: r.active, km: trim(r.min_km), pts: trim(r.points), base: r.base }));
@@ -83,11 +86,11 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
         {saved && (
           <div className="relative inline-flex items-center">
             <Plus className="w-3.5 h-3.5 text-[#155484] pointer-events-none absolute left-2.5 z-10" aria-hidden />
-            <select value="" disabled={busy || !free.length} onChange={(e) => add(e.target.value)} aria-label="Add a distance rule for a sub-category" data-distance-add
+            <select value="" disabled={busy || !free.length} onChange={(e) => add(e.target.value)} aria-label="Add a distance rule for an item" data-distance-add
               className={`${REVIEW_SELECT_CLS} !pl-8 !text-[#155484] font-semibold disabled:opacity-50`}>
               <option value="">Add rule</option>
-              {[...new Set(free.map((o) => o.category))].map((c) => (
-                <optgroup key={c} label={c}>{free.filter((o) => o.category === c).map((o) => <option key={o.base_code} value={o.base_code}>{o.name}</option>)}</optgroup>
+              {[...new Set(free.map(group))].map((c) => (
+                <optgroup key={c} label={c}>{free.filter((o) => group(o) === c).map((o) => <option key={o.base_code} value={o.base_code}>{o.name}</option>)}</optgroup>
               ))}
             </select>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
@@ -105,7 +108,7 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
         <div className="p-5 text-xs flex flex-col gap-4">
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[860px]">
-              <thead><tr>{['No.', 'Sub-category', 'On', 'Distance from branch', 'Normal points', 'Bonus points', 'Total', 'Would qualify*', 'Extra points*', 'Delete'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <thead><tr>{['No.', 'Item', 'On', 'Distance from branch', 'Normal points', 'Bonus points', 'Total', 'Would qualify*', 'Extra points*', 'Delete'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => {
                   const km = typedNumber(r.km, 500), pts = typedNumber(r.pts, 100);
@@ -139,7 +142,7 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
                     </tr>
                   );
                 })}
-                {!rows.length && <tr><td colSpan={10} className={`${td} py-6 text-slate-500`}>No distance rule. Choose a sub-category in Add rule.</td></tr>}
+                {!rows.length && <tr><td colSpan={10} className={`${td} py-6 text-slate-500`}>No distance rule. Choose an item in Add rule.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -165,7 +168,7 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
           <p className="flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />
             <span>
-              One rule per sub-category. Distance is by road from the branch to the merchant (straight line until Google has answered, usually within an hour). A branch without a location gives normal points (see Branch Codes).
+              One rule per item. Distance is by road from the branch to the merchant (straight line until Google has answered, usually within an hour). A branch without a location gives normal points (see Branch Codes).
               <br />* Records of the last 30 days, counted per whole kilometre.{saved.rules[0]?.updated_by ? ` Updated by ${saved.rules[0].updated_by}.` : ''}
             </span>
           </p>

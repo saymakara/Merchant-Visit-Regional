@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
  * second = descending, third = back to the original order. Numbers and numbers inside text (e.g. "Branch 9", "Branch 10")
  * are compared as numbers; empty cells always go last. The whole list is sorted, not just the page on screen.
  */
-type SortDir = 'asc' | 'desc';
+export type SortDir = 'asc' | 'desc';
 export interface SortState { key: string; dir: SortDir }
 export type Accessors<T> = Record<string, (row: T) => string | number | null | undefined>;
 
@@ -54,7 +54,7 @@ function fastNaturalCompare(sa: string, sb: string): number {
   return (la - i) - (lb - j);
 }
 
-function sortRows<T>(rows: T[], sort: SortState | null, acc: Accessors<T>): T[] {
+export function sortRows<T>(rows: T[], sort: SortState | null, acc: Accessors<T>): T[] {
   if (!sort || !acc[sort.key]) return rows;
   const get = acc[sort.key];
   const sign = sort.dir === 'asc' ? 1 : -1;
@@ -105,15 +105,17 @@ export function useSort<T>(rows: T[], accessors: Accessors<T>, initial: SortStat
 /** A column heading that sorts when clicked. Use inside <thead><tr>. */
 export const SortTh: React.FC<{
   k: string; sort: SortState | null; onSort: (k: string) => void; children: React.ReactNode; className?: string; align?: 'left' | 'center' | 'right';
-}> = ({ k, sort, onSort, children, className, align }) => {
+  /** long headings in narrow columns: the arrow follows the last word and takes no width (2 + 12 - 14 = 0), so it never moves to a line of its own; in a narrow table only the sorted column shows it until pointed at */
+  flow?: boolean;
+}> = ({ k, sort, onSort, children, className, align, flow }) => {
   const active = sort?.key === k;
   const Icon = !active ? ChevronsUpDown : sort!.dir === 'asc' ? ArrowUp : ArrowDown;
   const just = align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start';
   return (
     <th className={className} aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" onClick={() => onSort(k)} className={`sort-btn inline-flex items-center gap-1.5 cursor-pointer w-full ${just}`} title="Sort: ascending, descending, original order">
+      <button type="button" onClick={() => onSort(k)} className={`sort-btn cursor-pointer ${flow ? 'group max-w-full' : `inline-flex items-center gap-1.5 w-full ${just}`}`} title="Sort: ascending, descending, original order">
         <span>{children}</span>
-        <Icon className={`w-3 h-3 shrink-0 ${active ? 'opacity-100' : 'opacity-40'}`} aria-hidden />
+        <Icon className={`w-3 h-3 ${flow ? `inline ml-0.5 -mr-3.5 -mt-0.5 ${active ? '' : 'md:@max-[1560px]:invisible md:group-hover:!visible md:group-focus-visible:!visible'}` : 'shrink-0'} ${active ? 'opacity-100' : 'opacity-40'}`} aria-hidden />
       </button>
     </th>
   );
