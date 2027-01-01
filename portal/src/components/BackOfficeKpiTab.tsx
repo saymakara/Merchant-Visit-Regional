@@ -28,7 +28,7 @@ import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../ut
 import { MeasuredChart } from './MeasuredChart';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
-import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, kpiGradeForStaff, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
+import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, kpiGradeForStaff, kpiTargetsOn, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
 
 const normId = (v: string) => String(v || '').trim().toLowerCase();
 const pct = (v: number, t: number) => (t > 0 ? Math.round((v / t) * 100) : 0);
@@ -296,6 +296,10 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     [myRegion, kpi?.targets?.regionalGrades, me?.staffId]
   );
   const dailyTarget = Number(myGrade ? myGrade.staffDailyTarget : kpi?.targets?.staffDailyTarget) || 0;
+  const dailyTargetOn = useCallback((day: string) => {
+    const t = kpiTargetsOn(kpi?.targets, day);
+    return Number((myRegion === 'REG' ? kpiGradeForStaff(t?.regionalGrades, me?.staffId)?.staffDailyTarget : undefined) ?? t?.staffDailyTarget) || 0;
+  }, [kpi?.targets, myRegion, me?.staffId]);
   const monthlyTarget = Number(myGrade ? myGrade.staffMonthlyTarget : kpi?.targets?.staffMonthlyTarget) || 0;
   const availableMonthlyYears = useMemo(() => {
     const yrs = new Set<string>([today.slice(0, 4)]);
@@ -328,7 +332,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       const ym = `${yrNum}-${String(m).padStart(2, '0')}`;
       const summary = getMonthWorkDaysSummary(yrNum, m);
       const workDays = excludeHolidays ? summary.workDays : summary.workDays + summary.weekdayHolidays;
-      const target = dailyTarget > 0 ? Math.round(dailyTarget * (workDays || kpi?.targets?.workDaysInMonth || 21)) : monthlyTarget;
+      const perDay = dailyTargetOn(`${ym}-01`);                          // (1 Jan 2027) an older month keeps its own target
+      const target = perDay > 0 ? Math.round(perDay * (workDays || kpi?.targets?.workDaysInMonth || 21)) : monthlyTarget;
       const isCurrent = ym === curYm;
       const isFuture = ym > curYm;
       const val = isCurrent ? monthPts : (byMonth.get(ym) || { pts: 0, tasks: 0 });
@@ -340,7 +345,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     const totalPts = elapsedRows.reduce((s, r) => s + r.pts, 0);
     const totalTarget = elapsedRows.reduce((s, r) => s + r.target, 0);
     return { year: String(yrNum), rows, totalTasks, totalPts, totalTarget, totalPct: pct(totalPts, totalTarget) };
-  }, [today, monthlyYear, kpi, myKey, ruleMap, dailyTarget, monthlyTarget, monthPts]);
+  }, [today, monthlyYear, kpi, myKey, ruleMap, dailyTargetOn, monthlyTarget, monthPts]);
 
   // (7 Dec 2026) Individual performance graph: full calendar month daily bars (with weekend/holiday bands + daily target line)
   const availableGraphMonths = useMemo(() => {
@@ -354,6 +359,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
   const activeGraphMonth = availableGraphMonths.includes(graphMonth) ? graphMonth : today.slice(0, 7);
 
+  const graphDayTarget = dailyTargetOn(`${activeGraphMonth}-01`);
   const dailyGraphData = useMemo(() => {
     const [y, m] = activeGraphMonth.split('-').map(Number);
     const daysInMonth = y && m ? new Date(Date.UTC(y, m, 0)).getUTCDate() : 31;
@@ -739,7 +745,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                         fullLabel: `${d.dayOfWeek}, ${fmtDay(d.iso)}`,
                         pts: d.pts,
                         tasks: d.tasks,
-                        target: dailyTarget,
+                        target: graphDayTarget,
                         isCurrent: d.isToday,
                         isWeekend: d.isWeekend,
                         isHoliday: d.isHoliday,
@@ -759,7 +765,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                       }));
 
                   const n = Math.max(1, bars.length);
-                  const targetRef = graphMode === 'daily' ? dailyTarget : monthlyTarget;
+                  const targetRef = graphMode === 'daily' ? graphDayTarget : monthlyTarget;
                   const maxPts = Math.max(
                     ...bars.map((b) => b.pts),
                     targetRef > 0 ? targetRef * 1.15 : 0,

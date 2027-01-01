@@ -20,6 +20,13 @@ export interface ComputedPoints {
   totalPoints: number;
 }
 
+/** (1 Jan 2027) the rule's points on a day (yyyy-mm-dd): a day before a change keeps the points valid then. */
+export const rulePtsOn = (r: KpiPointRule, day: string): number =>
+  (r.history || []).filter((h) => day < h.until).sort((a, b) => a.until.localeCompare(b.until))[0]?.points ?? r.points;
+
+/** (1 Jan 2027) what the days before a change of points add to (or take from) one task: see KpiRawCounts.pastPts */
+export const pastPts = (c: KpiRawCounts, code: string): number => Number(c.pastPts?.[code]) || 0;
+
 /** (23 Dec 2026) distance bonus of a sub-category (Settings -> Distance bonus): points only, the record itself is the task */
 export const isDistanceBonusCode = (code: string): boolean => /_FAR_BONUS$/.test(code);
 
@@ -97,6 +104,18 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
   }
 
   let boothTasks = 0, boothPoints = 0;
+  // (1 Jan 2027) days before a change of the KPI points keep their own points
+  for (const [code, raw] of Object.entries(c.pastPts || {})) {
+    const d = Number(raw) || 0, cat = ruleMap.get(code)?.category;
+    if (!d) continue;
+    if (isBoothEventCode(code)) { boothPoints += d; if (!opts?.splitBooth) mvPoints += d; }
+    else if (cat === 'POS Terminal') xPosPoints += d;
+    else if (cat === 'Sound Box') xSbPoints += d;
+    else if (cat === 'KHQR') xKhqrPoints += d;
+    else if (cat === 'Credit Card') xCcPoints += d;
+    else if (cat === 'Merchant Visit') mvPoints += d;
+    else xOtherPoints += d;
+  }
   for (const [code, raw] of Object.entries(c.extra || {})) {
     const n = Number(raw) || 0, rule = ruleMap.get(code);
     if (!n) continue;
@@ -193,6 +212,10 @@ export function addRawCounts(target: KpiRawCounts, src: KpiRawCounts): void {
     const x = target.extra || (target.extra = {});
     for (const [k, n] of Object.entries(src.extra)) x[k] = (x[k] || 0) + (Number(n) || 0);
   }
+  if (src.pastPts) {
+    const p = target.pastPts || (target.pastPts = {});
+    for (const [k, n] of Object.entries(src.pastPts)) p[k] = Math.round(((p[k] || 0) + (Number(n) || 0)) * 100) / 100;
+  }
 }
 
 /** An empty set of counts. */
@@ -215,6 +238,10 @@ export function subtractRawCounts(a: KpiRawCounts, b: KpiRawCounts): KpiRawCount
   if (b.extra) {
     const x = out.extra || (out.extra = {});
     for (const [k, n] of Object.entries(b.extra)) x[k] = (x[k] || 0) - (Number(n) || 0);
+  }
+  if (b.pastPts) {
+    const p = out.pastPts || (out.pastPts = {});
+    for (const [k, n] of Object.entries(b.pastPts)) p[k] = Math.round(((p[k] || 0) - (Number(n) || 0)) * 100) / 100;
   }
   return out;
 }
