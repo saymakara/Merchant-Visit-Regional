@@ -18,10 +18,11 @@ import { MeasuredChart } from './MeasuredChart';
 import { Pager } from './Pager';
 import {
   PERF_GROUPS, PERF_SECTIONS, PERF_TOTAL_KEYS, addCounts, fetchPerfHours, fetchPerfPage, perfSectionKeys, perfSectionLines, perfTotal, sumKeys,
-  type PerfBooth, type PerfCounts, type PerfKey, type PerfPerson, type PerfReport,
+  type PerfBooth, type PerfCounts, type PerfPerson, type PerfReport,
   type PerfHours,
 } from '../services/reportsService';
 import { PERIOD_CHIPS, changeText, dayLong, makePeriod, rangeLong, type PeriodId } from '../utils/reportPeriods';
+import { shadeScale } from '../utils/chartShade';
 import { addDaysYmd, todayPP } from '../utils/time';
 import { shareRequest, tabDataById } from '../utils/tabData';
 import { ReportStatus } from './ReportStatus';
@@ -39,12 +40,6 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ElementType }> = [
   { id: 'eval', label: 'Staff Evaluation', icon: ClipboardCheck },
 ];
 const sameBranch = (a: string, b: string) => branchKey(a) === branchKey(b);
-const CARDS: Array<{ label: string; keys: PerfKey[] | 'total' }> = [
-  { label: 'Total Activities', keys: 'total' },
-  ...PERF_GROUPS.filter((g) => g.id !== 'qrRep').map((g) => (g.id === 'qrNew'
-    ? { label: 'KHQR', keys: ['qrNew', 'qrRep'] as PerfKey[] }
-    : { label: g.id === 'pos' ? 'POS Terminal' : g.id === 'visits' ? 'Merchant Visits' : g.label, keys: g.keys })),
-];
 const DEPT = 'Merchant Support Department';
 /** (SQL 20) one entry per branch: names that differ only in capitals or spaces are the same branch. */
 const branchKey = (b: string) => b.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -243,18 +238,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
   const staffPg = usePager(staffRows.length, [period.from, period.to, branch, zoneLead, staff, search], tab);
   const boothPg = usePager(booths.length, [period.from, period.to, branch, zoneLead, staff, boothQ, boothDay], tab);
   // (20 Dec 2026) Daily chart: each bar's colour follows its number - light for a low day, deep navy for a high day
-  // Shade from the lowest normal working day (pale) to the highest day (strong blue).
-  const [chartMin, chartMax] = useMemo(() => {
-    const all = shown.map((c) => c.Current || 0), top = Math.max(0, ...all);
-    // Near-empty days (under a quarter of the top day) stay pale and don't stretch the scale.
-    const v = all.filter((n) => n >= top / 4 && n > 0);
-    return v.length ? [Math.min(...v), top] : [0, 1];
-  }, [shown]);
-  const barShade = (n: number) => {
-    const t = chartMax > chartMin ? Math.min(1, Math.max(0, (n - chartMin) / (chartMax - chartMin))) : 1;
-    const lo = isLight ? [171, 205, 234] : [44, 78, 110], hi = isLight ? [3, 74, 140] : [92, 200, 255];
-    return `rgb(${lo.map((v, i) => Math.round(v + (hi[i] - v) * t)).join(',')})`;
-  };
+  const barShade = useMemo(() => shadeScale(shown.map((c) => c.Current || 0), isLight), [shown, isLight]);
 
   const exportExcel = () => {
     if (!data) return;
@@ -374,6 +358,46 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         </div>
       </section>
 
+      {/* Daily chart, above the filters: those stay next to the tables */}
+      <div aria-busy={loading} className={`${card} rounded-2xl overflow-hidden transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
+        <div className={`${cardHeader} px-4 py-2.5 flex flex-wrap items-center gap-2`}>
+          <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
+          <span className={`text-sm ${navy}`}>{chartView === 'hour' ? 'Activities by hour' : 'Daily activities'} · current period (above) vs previous period (below)</span>
+          <div className="ml-auto flex gap-1.5" role="group" aria-label="Chart view">
+            <button type="button" aria-pressed={chartView === 'day'} className={chip(chartView === 'day')} onClick={() => setChartView('day')}>Daily</button>
+            <button type="button" aria-pressed={chartView === 'hour'} className={chip(chartView === 'hour')} onClick={() => setChartView('hour')}>Peak Hour</button>
+          </div>
+        </div>
+        {chartView === 'hour' && (
+          <p className="px-4 pt-3 text-sm min-h-8" aria-live="polite">
+            {hourInfo?.error ? <span className="text-rose-700 dark:text-rose-300">Could not load the hours: {hourInfo.error}</span>
+              : !hourInfo ? <span className={muted}>Loading hours…</span>
+                : hourChart.peak == null ? <span className={muted}>No activities in this period.</span>
+                  : <><span className="font-semibold">Peak hour {hh(hourChart.peak)} to {hh(hourChart.peak + 1)}</span>
+                    <span className={muted}> · {hourChart.top.toLocaleString()} activities ({Math.round((hourChart.top / hourChart.sum) * 100)}% of the {hourInfo?.r?.no_hour ? 'activities with an hour' : 'period'}) · by time of submission{hourChart.out ? ` · ${hourChart.out.toLocaleString()} outside ${hh(hourChart.lo)} to ${hh(hourChart.hi + 1)} not shown` : ''}
+                      {hourInfo?.r?.no_hour ? ` · ${hourInfo.r.no_hour.toLocaleString()} older KHQR entries (both periods) are kept as daily totals without an hour, so they are not in this chart` : ''}</span></>}
+          </p>
+        )}
+        <div className="p-3">
+          <MeasuredChart height={260}>
+            {(w) => (
+              <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
+                <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                <YAxis interval={0} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
+                <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
+                <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
+                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28} animationDuration={350}>
+                  {shown.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
+                </Bar>
+                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} animationDuration={350} />
+              </ComposedChart>
+            )}
+          </MeasuredChart>
+        </div>
+      </div>
+
       {/* Filters */}
       <div className={`${card} rounded-2xl p-4 flex flex-col gap-3`}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
@@ -430,71 +454,14 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       )}
 
       <ReportStatus busy={busy} at={view?.at ?? null} sameView={sameView} muted={muted} />
-      <div className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3" aria-busy={loading}>
-        {CARDS.map((c) => {
-          const cur = c.keys === 'total' ? perfTotal(totals.cur) : sumKeys(totals.cur, c.keys);
-          const prev = c.keys === 'total' ? perfTotal(totals.prev) : sumKeys(totals.prev, c.keys);
-          return (
-            <div key={c.label} className={`${card} rounded-2xl p-4 flex flex-col gap-1 ${c.keys === 'total' ? 'ring-1 ring-[#002F4A]/15 dark:ring-[#5cc8ff]/20' : ''}`}>
-              <span className={`text-xs font-semibold ${muted}`}>{c.label}</span>
-              {loading && !data
-                ? <span className="h-7 w-16 rounded-md bg-slate-200/70 dark:bg-white/10 animate-pulse" />
-                : <span className="text-2xl font-semibold tabular-nums">{cur.toLocaleString()}</span>}
-              <span className="flex items-center gap-2"><Change cur={cur} prev={prev} /><span className={`text-[11px] ${muted}`}>vs {prev.toLocaleString()}</span></span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Daily chart */}
-      <div className={`${card} rounded-2xl overflow-hidden`}>
-        <div className={`${cardHeader} px-4 py-2.5 flex flex-wrap items-center gap-2`}>
-          <BarChart3 className={`w-4 h-4 ${navy}`} aria-hidden="true" />
-          <span className={`text-sm ${navy}`}>{chartView === 'hour' ? 'Activities by hour' : 'Daily activities'} · current period (above) vs previous period (below)</span>
-          <div className="ml-auto flex gap-1.5" role="group" aria-label="Chart view">
-            <button type="button" aria-pressed={chartView === 'day'} className={chip(chartView === 'day')} onClick={() => setChartView('day')}>Daily</button>
-            <button type="button" aria-pressed={chartView === 'hour'} className={chip(chartView === 'hour')} onClick={() => setChartView('hour')}>Peak Hour</button>
-          </div>
-        </div>
-        {chartView === 'hour' && (
-          <p className="px-4 pt-3 text-sm min-h-8" aria-live="polite">
-            {hourInfo?.error ? <span className="text-rose-700 dark:text-rose-300">Could not load the hours: {hourInfo.error}</span>
-              : !hourInfo ? <span className={muted}>Loading hours…</span>
-                : hourChart.peak == null ? <span className={muted}>No activities in this period.</span>
-                  : <><span className="font-semibold">Peak hour {hh(hourChart.peak)} to {hh(hourChart.peak + 1)}</span>
-                    <span className={muted}> · {hourChart.top.toLocaleString()} activities ({Math.round((hourChart.top / hourChart.sum) * 100)}% of the {hourInfo?.r?.no_hour ? 'activities with an hour' : 'period'}) · by time of submission{hourChart.out ? ` · ${hourChart.out.toLocaleString()} outside ${hh(hourChart.lo)} to ${hh(hourChart.hi + 1)} not shown` : ''}
-                      {hourInfo?.r?.no_hour ? ` · ${hourInfo.r.no_hour.toLocaleString()} older KHQR entries (both periods) are kept as daily totals without an hour, so they are not in this chart` : ''}</span></>}
-          </p>
-        )}
-        <div className="p-3">
-          <MeasuredChart height={260}>
-            {(w) => (
-              <ComposedChart width={w} height={260} data={shown as typeof chart} stackOffset="sign" margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)'} />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis interval={0} allowDecimals={false} tickFormatter={(v: number) => String(Math.abs(v))} tick={{ fontSize: 11, fill: isLight ? '#64748b' : '#94a3b8' }} tickLine={false} axisLine={false} />
-                <Tooltip formatter={(v) => Math.abs(Number(v)).toLocaleString()} labelFormatter={(_l, p) => (p && p[0] && (p[0].payload as { full?: string }).full) || _l} contentStyle={{ borderRadius: 10, fontSize: 12, background: isLight ? '#fff' : '#0f172a', border: '1px solid rgba(148,163,184,.3)', color: isLight ? '#0f172a' : '#e2e8f0' }} />
-                <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: isLight ? '#475569' : '#cbd5e1' }}>{v}</span>} />
-                <ReferenceLine y={0} stroke={isLight ? '#475569' : '#94a3b8'} />
-                <Bar dataKey="Current" stackId="m" fill={isLight ? '#034a8c' : '#5cc8ff'} radius={[2, 2, 0, 0]} maxBarSize={28} animationDuration={350}>
-                  {shown.map((c, i) => <Cell key={i} fill={barShade(c.Current || 0)} />)}
-                </Bar>
-                <Bar dataKey="Previous" stackId="m" fill={isLight ? '#cbd5e1' : 'rgba(148,163,184,0.45)'} radius={[0, 0, 2, 2]} maxBarSize={28} animationDuration={350} />
-              </ComposedChart>
-            )}
-          </MeasuredChart>
-        </div>
-      </div>
-
+      <div aria-busy={loading} className={`flex flex-col gap-4 transition-opacity duration-200 ${data && !sameView ? 'opacity-60' : ''}`}>
       {/* Tabs */}
       <div className={`${card} rounded-2xl overflow-hidden`}>
         <div className={`${cardHeader} px-3 pt-3 flex flex-wrap gap-1 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`} role="tablist">
           {TABS.map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-t-lg border-b-2 -mb-px cursor-pointer ${tab === t.id
-                ? `border-[#002F4A] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
+                ? `border-[#3f9a8a] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>
               <t.icon className="w-4 h-4" aria-hidden="true" />{t.label}
             </button>
           ))}
@@ -504,7 +471,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
         {tab === 'product' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
-              <thead><tr><th className={th}>Activity</th><th className={`${th} text-right`}>Current</th><th className={`${th} text-right`}>Previous</th><th className={`${th} text-right`}>Change</th></tr></thead>
+              <thead><tr><th className={th}>Activity</th><th className={`${th} text-center`}>Current</th><th className={`${th} text-center`}>Previous</th><th className={`${th} text-center`}>Change</th></tr></thead>
               <tbody>
                 {PERF_SECTIONS.map((sec) => {
                   const counted = perfSectionKeys(sec);
@@ -512,16 +479,16 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                     <React.Fragment key={sec.title}>
                       <tr className={`${rowLine} ${isLight ? 'bg-[#E3EEF6]/60' : 'bg-white/[0.04]'}`}>
                         <td className={`${td} font-semibold`}>{sec.title}</td>
-                        <td className={`${td} text-right font-semibold tabular-nums`}>{counted.length ? sumKeys(totals.cur, counted).toLocaleString() : '—'}</td>
-                        <td className={`${td} text-right tabular-nums ${muted}`}>{counted.length ? sumKeys(totals.prev, counted).toLocaleString() : '—'}</td>
-                        <td className={`${td} text-right`}>{counted.length ? <Change cur={sumKeys(totals.cur, counted)} prev={sumKeys(totals.prev, counted)} /> : null}</td>
+                        <td className={`${td} text-center font-semibold tabular-nums`}>{counted.length ? sumKeys(totals.cur, counted).toLocaleString() : '—'}</td>
+                        <td className={`${td} text-center tabular-nums ${muted}`}>{counted.length ? sumKeys(totals.prev, counted).toLocaleString() : '—'}</td>
+                        <td className={`${td} text-center`}>{counted.length ? <Change cur={sumKeys(totals.cur, counted)} prev={sumKeys(totals.prev, counted)} /> : null}</td>
                       </tr>
                       {perfSectionLines(sec, totals.cur, totals.prev).map((l) => (
                         <tr key={l.k} className={rowLine}>
                           <td className={`${td} pl-7`}>{l.label}{l.sub && <span className={`ml-1.5 text-[11px] ${muted}`}>(included above)</span>}</td>
-                          <td className={`${td} text-right tabular-nums`}>{(totals.cur[l.k] || 0).toLocaleString()}</td>
-                          <td className={`${td} text-right tabular-nums ${muted}`}>{(totals.prev[l.k] || 0).toLocaleString()}</td>
-                          <td className={`${td} text-right`}><Change cur={totals.cur[l.k] || 0} prev={totals.prev[l.k] || 0} /></td>
+                          <td className={`${td} text-center tabular-nums`}>{(totals.cur[l.k] || 0).toLocaleString()}</td>
+                          <td className={`${td} text-center tabular-nums ${muted}`}>{(totals.prev[l.k] || 0).toLocaleString()}</td>
+                          <td className={`${td} text-center`}><Change cur={totals.cur[l.k] || 0} prev={totals.prev[l.k] || 0} /></td>
                         </tr>
                       ))}
                     </React.Fragment>
@@ -529,9 +496,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                 })}
                 <tr className={`${rowLine} border-t-2`}>
                   <td className={`${td} font-bold`}>Total Activities</td>
-                  <td className={`${td} text-right font-bold tabular-nums`}>{perfTotal(totals.cur).toLocaleString()}</td>
-                  <td className={`${td} text-right tabular-nums ${muted}`}>{perfTotal(totals.prev).toLocaleString()}</td>
-                  <td className={`${td} text-right`}><Change cur={perfTotal(totals.cur)} prev={perfTotal(totals.prev)} /></td>
+                  <td className={`${td} text-center font-bold tabular-nums`}>{perfTotal(totals.cur).toLocaleString()}</td>
+                  <td className={`${td} text-center tabular-nums ${muted}`}>{perfTotal(totals.prev).toLocaleString()}</td>
+                  <td className={`${td} text-center`}><Change cur={perfTotal(totals.cur)} prev={perfTotal(totals.prev)} /></td>
                 </tr>
               </tbody>
             </table>
@@ -543,19 +510,19 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={`${th} text-center`}>No.</th><th className={th}>Branch</th><th className={`${th} text-right`}>Staff</th>
-                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
-                  <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+                  <th className={`${th} text-center`}>No.</th><th className={th}>Branch</th><th className={`${th} text-center`}>Staff</th>
+                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-center`}>{g.label}</th>)}
+                  <th className={`${th} text-center`}>Total</th><th className={`${th} text-center`}>Change</th>
                 </tr></thead>
                 <tbody>
                   {byBranch.slice(branchPg.start, branchPg.drawEnd).map((b, i) => (
                     <tr key={b.branch} className={rowLine}>
                       <td className={`${td} text-center tabular-nums ${muted}`}>{branchPg.start + i + 1}</td>
                       <td className={`${td} font-medium`}>{b.branch}</td>
-                      <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
-                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
-                      <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
-                      <td className={`${td} text-right`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
+                      <td className={`${td} text-center tabular-nums`}>{b.staff}</td>
+                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-center tabular-nums`}>{sumKeys(b.cur, g.keys).toLocaleString()}</td>)}
+                      <td className={`${td} text-center font-semibold tabular-nums`}>{perfTotal(b.cur).toLocaleString()}</td>
+                      <td className={`${td} text-center`}><Change cur={perfTotal(b.cur)} prev={perfTotal(b.prev)} /></td>
                     </tr>
                   ))}
                   {!byBranch.length && <tr><td colSpan={PERF_GROUPS.length + 5} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No results for this period.'}</td></tr>}
@@ -578,8 +545,8 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
               <table className="w-full text-left">
                 <thead><tr>
                   <th className={`${th} text-center`}>No.</th><th className={th}>Staff</th><th className={th}>Branch</th>
-                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-right`}>{g.label}</th>)}
-                  <th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Change</th>
+                  {PERF_GROUPS.map((g) => <th key={g.id} className={`${th} text-center`}>{g.label}</th>)}
+                  <th className={`${th} text-center`}>Total</th><th className={`${th} text-center`}>Change</th>
                 </tr></thead>
                 <tbody>
                   {staffRows.slice(staffPg.start, staffPg.drawEnd).map((s, i) => (
@@ -587,9 +554,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                       <td className={`${td} text-center tabular-nums ${muted}`}>{staffPg.start + i + 1}</td>
                       <td className={td}><div className="font-medium">{s.name}</div><div className={`text-[11px] ${muted}`}>{s.id}{s.active ? '' : ' · inactive'}</div></td>
                       <td className={td}><div>{s.branch}</div><div className={`text-[11px] ${muted}`}>{s.supervisor || '—'}</div></td>
-                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-right tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
-                      <td className={`${td} text-right font-semibold tabular-nums`}>{perfTotal(s.cur).toLocaleString()}</td>
-                      <td className={`${td} text-right`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
+                      {PERF_GROUPS.map((g) => <td key={g.id} className={`${td} text-center tabular-nums`}>{sumKeys(s.cur, g.keys).toLocaleString()}</td>)}
+                      <td className={`${td} text-center font-semibold tabular-nums`}>{perfTotal(s.cur).toLocaleString()}</td>
+                      <td className={`${td} text-center`}><Change cur={perfTotal(s.cur)} prev={perfTotal(s.prev)} /></td>
                     </tr>
                   ))}
                   {!staffRows.length && <tr><td colSpan={PERF_GROUPS.length + 5} className={`${td} text-center ${muted} py-8`}>{loading ? 'Loading…' : 'No staff found.'}</td></tr>}
@@ -619,9 +586,9 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead><tr>
-                  <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-right`}>Staff</th>
-                  <th className={`${th} text-right`}>KHQR New</th><th className={`${th} text-right`}>KHQR Repl.</th><th className={`${th} text-right`}>Visits</th>
-                  <th className={`${th} text-right`}>Onboarding</th><th className={`${th} text-right`}>Acc. Opening</th><th className={`${th} text-right`}>Total</th>
+                  <th className={th}>Booth</th><th className={th}>Tag</th><th className={th}>Date</th><th className={`${th} text-center`}>Staff</th>
+                  <th className={`${th} text-center`}>KHQR New</th><th className={`${th} text-center`}>KHQR Repl.</th><th className={`${th} text-center`}>Visits</th>
+                  <th className={`${th} text-center`}>Onboarding</th><th className={`${th} text-center`}>Acc. Opening</th><th className={`${th} text-center`}>Total</th>
                 </tr></thead>
                 <tbody>
                   {booths.slice(boothPg.start, boothPg.drawEnd).map((b: PerfBooth) => {
@@ -635,13 +602,13 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                           </td>
                           <td className={`${td} font-mono text-xs`}>{b.tag || '—'}</td>
                           <td className={td}>{dayLong(b.day)}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.staff}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.qr_new}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.qr_rep}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.visits}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.onb}</td>
-                          <td className={`${td} text-right tabular-nums`}>{b.acc}</td>
-                          <td className={`${td} text-right font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits + b.onb + b.acc}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.staff}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.qr_new}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.qr_rep}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.visits}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.onb}</td>
+                          <td className={`${td} text-center tabular-nums`}>{b.acc}</td>
+                          <td className={`${td} text-center font-semibold tabular-nums`}>{b.qr_new + b.qr_rep + b.visits + b.onb + b.acc}</td>
                         </tr>
                         {open && b.members.map((m) => (
                           <tr key={m.id} className={`${rowLine} ${isLight ? 'bg-slate-50/70' : 'bg-white/[0.02]'}`}>
@@ -649,12 +616,12 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
                             <td className={td} />
                             <td className={`${td} ${muted}`}>{m.hours || 'Whole day'}</td>
                             <td className={td} />
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_new}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_rep}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.visits}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.onb}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.acc}</td>
-                            <td className={`${td} text-right tabular-nums`}>{m.qr_new + m.qr_rep + m.visits + m.onb + m.acc}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.qr_new}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.qr_rep}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.visits}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.onb}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.acc}</td>
+                            <td className={`${td} text-center tabular-nums`}>{m.qr_new + m.qr_rep + m.visits + m.onb + m.acc}</td>
                           </tr>
                         ))}
                       </React.Fragment>
