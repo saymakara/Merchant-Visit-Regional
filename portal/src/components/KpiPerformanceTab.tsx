@@ -39,6 +39,7 @@ import {
 import { isHoTaskCode } from '../services/hoSupportService';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
 import { todayPP, addDaysYmd, diffDaysYmd, formatRangeLabelPP } from '../utils/time';
+import { rowValue, sortRows } from '../utils/tableSort';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS, ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
 import {
   PillMotion,
@@ -2531,100 +2532,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      let av: string | number = 0;
-      let bv: string | number = 0;
-      switch (branchSortKey) {
-        case 'branchId':
-          av = a.branchId;
-          bv = b.branchId;
-          break;
-        case 'branchName':
-          av = cleanBranchName(a.branchName);
-          bv = cleanBranchName(b.branchName);
-          break;
-        case 'staffCount':
-          av = a.staffCount;
-          bv = b.staffCount;
-          break;
-        case 'posPoints':
-          av = a.posPoints;
-          bv = b.posPoints;
-          break;
-        case 'posTasks':
-          av = a.posTasks;
-          bv = b.posTasks;
-          break;
-        case 'sbPoints':
-          av = a.sbPoints;
-          bv = b.sbPoints;
-          break;
-        case 'sbTasks':
-          av = a.sbTasks;
-          bv = b.sbTasks;
-          break;
-        case 'khqrPoints':
-          av = a.khqrPoints;
-          bv = b.khqrPoints;
-          break;
-        case 'khqrTasks':
-          av = a.khqrTasks;
-          bv = b.khqrTasks;
-          break;
-        case 'ccPoints':
-          av = a.ccPoints;
-          bv = b.ccPoints;
-          break;
-        case 'ccTasks':
-          av = a.ccTasks;
-          bv = b.ccTasks;
-          break;
-        case 'mvPoints':
-          av = a.mvPoints;
-          bv = b.mvPoints;
-          break;
-        case 'mvTasks':
-          av = a.mvTasks;
-          bv = b.mvTasks;
-          break;
-        case 'boothPoints':
-          av = a.boothPoints;
-          bv = b.boothPoints;
-          break;
-        case 'boothTasks':
-          av = a.boothTasks;
-          bv = b.boothTasks;
-          break;
-        case 'ptsPerStaff':
-          av = a.ptsPerStaff;
-          bv = b.ptsPerStaff;
-          break;
-        case 'tasksPerStaff':
-          av = a.tasksPerStaff;
-          bv = b.tasksPerStaff;
-          break;
-        case 'totalTasks':
-          av = a.totalTasks;
-          bv = b.totalTasks;
-          break;
-        case 'targetPct':
-          av = a.targetPct;
-          bv = b.targetPct;
-          break;
-        case 'totalPoints':
-        default:
-          av = a.totalPoints;
-          bv = b.totalPoints;
-          break;
-      }
-      if (typeof av === 'string') {
-        const cmp = String(av).localeCompare(String(bv), 'en', { numeric: true });
-        return branchSortDir === 'asc' ? cmp : -cmp;
-      }
-      const numA = Number(av) || 0;
-      const numB = Number(bv) || 0;
-      return branchSortDir === 'asc' ? numA - numB : numB - numA;
-    });
+    return sortRows(list, (b) => (branchSortKey === 'branchName' ? cleanBranchName(b.branchName) : rowValue(b, branchSortKey, 'totalPoints')), branchSortDir);
   }, [branchRows, branchFilter, categoryFilter, deferredQuery, branchSortKey, branchSortDir]);
 
   const filteredStaff = useMemo(() => {
@@ -2648,100 +2556,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      let av: string | number = 0;
-      let bv: string | number = 0;
-      switch (staffSortKey) {
-        case 'staffId':
-          av = a.staffId;
-          bv = b.staffId;
-          break;
-        case 'staffName':
-          av = a.staffName;
-          bv = b.staffName;
-          break;
-        case 'branchId':
-          av = a.branchId;
-          bv = b.branchId;
-          break;
-        case 'branchName':
-          av = cleanBranchName(a.branchName);
-          bv = cleanBranchName(b.branchName);
-          break;
-        case 'posPoints':
-          av = a.posPoints;
-          bv = b.posPoints;
-          break;
-        case 'posTasks':
-          av = a.posTasks;
-          bv = b.posTasks;
-          break;
-        case 'sbPoints':
-          av = a.sbPoints;
-          bv = b.sbPoints;
-          break;
-        case 'sbTasks':
-          av = a.sbTasks;
-          bv = b.sbTasks;
-          break;
-        case 'khqrPoints':
-          av = a.khqrPoints;
-          bv = b.khqrPoints;
-          break;
-        case 'khqrTasks':
-          av = a.khqrTasks;
-          bv = b.khqrTasks;
-          break;
-        case 'ccPoints':
-          av = a.ccPoints;
-          bv = b.ccPoints;
-          break;
-        case 'ccTasks':
-          av = a.ccTasks;
-          bv = b.ccTasks;
-          break;
-        case 'mvPoints':
-          av = a.mvPoints;
-          bv = b.mvPoints;
-          break;
-        case 'mvTasks':
-          av = a.mvTasks;
-          bv = b.mvTasks;
-          break;
-        case 'boothPoints':
-          av = a.boothPoints;
-          bv = b.boothPoints;
-          break;
-        case 'boothTasks':
-          av = a.boothTasks;
-          bv = b.boothTasks;
-          break;
-        case 'qualityPct':
-          av = a.qualityPct;
-          bv = b.qualityPct;
-          break;
-        case 'totalTasks':
-          av = a.totalTasks;
-          bv = b.totalTasks;
-          break;
-        case 'targetPct':
-          av = a.targetPct;
-          bv = b.targetPct;
-          break;
-        case 'totalPoints':
-        default:
-          av = a.totalPoints;
-          bv = b.totalPoints;
-          break;
-      }
-      if (typeof av === 'string') {
-        const cmp = String(av).localeCompare(String(bv), 'en', { numeric: true });
-        return staffSortDir === 'asc' ? cmp : -cmp;
-      }
-      const numA = Number(av) || 0;
-      const numB = Number(bv) || 0;
-      return staffSortDir === 'asc' ? numA - numB : numB - numA;
-    });
+    return sortRows(list, (s) => (staffSortKey === 'branchName' ? cleanBranchName(s.branchName) : rowValue(s, staffSortKey, 'totalPoints')), staffSortDir);
   }, [enrichedStaff, isAdmin, userBranchId, branchFilter, categoryFilter, deferredQuery, staffSortKey, staffSortDir, staffLevelFilter, staffGradeFilter]);
 
   const activeZoneLead = useMemo(() => {
@@ -3226,100 +3041,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
     const timelinePool = granularity === 'daily' ? mapped.slice(0, forVelocityMonth ? 31 : 30) : mapped;
 
-    return [...timelinePool].sort((a, b) => {
-      let av: string | number = 0;
-      let bv: string | number = 0;
-      switch (timelineSortKey) {
-        case 'activeBranches':
-          av = a.activeBranches;
-          bv = b.activeBranches;
-          break;
-        case 'activeStaff':
-          av = a.activeStaff;
-          bv = b.activeStaff;
-          break;
-        case 'posPoints':
-          av = a.posPoints;
-          bv = b.posPoints;
-          break;
-        case 'posTasks':
-          av = a.posTasks;
-          bv = b.posTasks;
-          break;
-        case 'sbPoints':
-          av = a.sbPoints;
-          bv = b.sbPoints;
-          break;
-        case 'sbTasks':
-          av = a.sbTasks;
-          bv = b.sbTasks;
-          break;
-        case 'khqrPoints':
-          av = a.khqrPoints;
-          bv = b.khqrPoints;
-          break;
-        case 'khqrTasks':
-          av = a.khqrTasks;
-          bv = b.khqrTasks;
-          break;
-        case 'ccPoints':
-          av = a.ccPoints;
-          bv = b.ccPoints;
-          break;
-        case 'ccTasks':
-          av = a.ccTasks;
-          bv = b.ccTasks;
-          break;
-        case 'mvPoints':
-          av = a.mvPoints;
-          bv = b.mvPoints;
-          break;
-        case 'mvTasks':
-          av = a.mvTasks;
-          bv = b.mvTasks;
-          break;
-        case 'boothPoints':
-          av = a.boothPoints;
-          bv = b.boothPoints;
-          break;
-        case 'boothTasks':
-          av = a.boothTasks;
-          bv = b.boothTasks;
-          break;
-        case 'totalTasks':
-          av = a.totalTasks;
-          bv = b.totalTasks;
-          break;
-        case 'ptsPerStaff':
-          av = a.ptsPerStaff;
-          bv = b.ptsPerStaff;
-          break;
-        case 'tasksPerStaff':
-          av = a.tasksPerStaff;
-          bv = b.tasksPerStaff;
-          break;
-        case 'totalPoints':
-          av = a.totalPoints;
-          bv = b.totalPoints;
-          break;
-        case 'growthPct':
-          av = a.growthPct ?? -9999;
-          bv = b.growthPct ?? -9999;
-          break;
-        case 'period':
-        default:
-          av = a.period;
-          bv = b.period;
-          break;
-      }
-      if (typeof av === 'string') {
-        const cmp = String(av).localeCompare(String(bv));
-        return timelineSortDir === 'asc' ? cmp : -cmp;
-      }
-      const numA = Number(av) || 0;
-      const numB = Number(bv) || 0;
-      return timelineSortDir === 'asc' ? numA - numB : numB - numA;
-    });
+    return sortRows(timelinePool, (p) => (timelineSortKey === 'growthPct' ? p.growthPct ?? -9999 : rowValue(p, timelineSortKey, 'period')), timelineSortDir, false);
     };
 
     const gSeries = buildSeries(granularity === 'daily');

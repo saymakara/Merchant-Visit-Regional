@@ -803,7 +803,7 @@ export const PushConfiguringTab: React.FC<PushConfiguringTabProps> = React.memo(
         }
       }
 
-      setPusherPasswordError(`Incorrect PIN or password. Enter your Employee ID (${empId || '8986'}) or security PIN.`);
+      setPusherPasswordError(`Incorrect PIN or password. Enter your Employee ID (${empId || 'e.g. 20001'}) or security PIN.`);
     } catch (err: any) {
       setPusherPasswordError(err?.message || 'Verification failed. Please try again.');
     } finally {

@@ -20,7 +20,6 @@ import {
 } from './types';
 import {
   buildInitialBranches,
-  buildInitialDevices,
   createInitialRequisitions,
   buildInitialUsers,
   STAGE_META,
@@ -49,7 +48,6 @@ import { KpiCards } from './components/KpiCards';
 import { DashboardTab } from './components/DashboardTab';
 import { APP_NAME, IS_REGIONAL, editionHasTab, editionTitle } from './lib/edition';
 import type { SettingsSubTab } from './components/SettingsTab';
-import { SignInPage } from './components/SignInPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConnectionNotice } from './components/ConnectionNotice';
 import { getCachedStaff, loadStaff, onStaffList } from './services/staffCache';
@@ -116,7 +114,7 @@ import {
   STORAGE_KEY_WEBHOOKS, STORAGE_KEY_NOTIFS, STORAGE_KEY_HISTORICAL_MERCHANTS, STORAGE_KEY_STAGE_SUMMARY,
   STORAGE_KEY_SETTINGS, STORAGE_KEY_AUTH_SESSION, STORAGE_KEY_PUSHED_CONFIGURING, STORAGE_KEY_PUSH_TRACKING,
   STORAGE_KEY_ACTIVE_TAB, STORAGE_KEY_SETTINGS_SUB_TAB, VALID_TABS, HIDE_STAGE_HEADER_TABS, VALID_SETTINGS_SUB_TABS,
-  StoredAuthSession, getInitialAuthSession, INITIAL_WEBHOOK_EVENTS, historyRecordFor, TabLoading,
+  StoredAuthSession, INITIAL_WEBHOOK_EVENTS, historyRecordFor, TabLoading,
   loadServerAuditLogs, staffToUser, INITIAL_NOTIFICATIONS, AppProfile, sessionFromProfile,
 } from './app/appSetup';
 
@@ -166,7 +164,7 @@ function buildRequisitionNotification(req: Requisition): SystemNotification {
 function App({ profile }: { profile?: AppProfile | null } = {}) {
   // (22 Oct 2026) with the shared database the session is the server profile (never the browser's stored copy)
   const bootSession = React.useRef<StoredAuthSession | null | undefined>(undefined);
-  if (bootSession.current === undefined) bootSession.current = profile ? sessionFromProfile(profile) : getInitialAuthSession();
+  if (bootSession.current === undefined) bootSession.current = profile ? sessionFromProfile(profile) : null;
   const getBootSession = () => bootSession.current || null;
   // Always use Light Mode (Single theme with Charcoal Sidebar)
   const theme: ThemeMode = 'light';
@@ -260,7 +258,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
     });
     return unsub;
   }, [triggerGravitySessionLock, releaseGravitySessionLock]);
-  const [authUsername, setAuthUsername] = useState<string>(() => {
+  const [authUsername] = useState<string>(() => {
     return getBootSession()?.operatorLabel || '';
   });
   // (26 Dec 2026) kept on this device, so a browser refresh does not open a collapsed sidebar again
@@ -390,8 +388,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
     } catch (e) {
       console.error(e);
     }
-    if (isSupabaseConfigured) return [];
-    return buildInitialDevices(buildInitialBranches(buildInitialUsers()));
+    return [];
   });
 
   const [requisitions, setRequisitions] = useState<Requisition[]>(() => {
@@ -1448,7 +1445,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
     }
   }, [notifications]);
 
-  const [role, setRole] = useState<UserRole>(() => {
+  const [role] = useState<UserRole>(() => {
     return getBootSession()?.role || 'BRANCH';
   });
   const [selectedBranch, setSelectedBranch] = useState<string>(() => {
@@ -1461,7 +1458,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
     }
     return '';
   });
-  const [activeAdminStaff, setActiveAdminStaff] = useState<string>(() => {
+  const [activeAdminStaff] = useState<string>(() => {
     const session = getBootSession();
     if (session && session.role !== 'BRANCH') {
       return session.operatorLabel;
@@ -1585,7 +1582,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
     const handleHashChange = () => {
       const hashTab = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
       if (hashTab && VALID_TABS.has(hashTab)) {
-        setActiveTabRaw((prev) => (prev !== hashTab ? hashTab : prev));
+        setActiveTabRaw(normalizeTab(hashTab));                       // a page this portal does not have opens the Dashboard
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -2062,53 +2059,6 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
     if (role === 'BRANCH') {
       setBranchFilter(bCode);
     }
-  };
-
-  const handleSignInSuccess = (params: {
-    role: UserRole;
-    operatorLabel: string;
-    branchId: string;
-    username: string;
-    rememberMe?: boolean;
-  }) => {
-    const sessionData: StoredAuthSession = {
-      role: params.role,
-      operatorLabel: params.operatorLabel,
-      branchId: params.branchId,
-      username: params.username,
-    };
-    try {
-      if (params.rememberMe !== false) {
-        localStorage.setItem(STORAGE_KEY_AUTH_SESSION, JSON.stringify(sessionData));
-        sessionStorage.removeItem(STORAGE_KEY_AUTH_SESSION);
-      } else {
-        sessionStorage.setItem(STORAGE_KEY_AUTH_SESSION, JSON.stringify(sessionData));
-        localStorage.removeItem(STORAGE_KEY_AUTH_SESSION);
-      }
-    } catch (e) {
-      console.error('Failed to persist auth session:', e);
-    }
-
-    setRole(params.role);
-    setAuthUsername(params.operatorLabel);
-    if (params.role === 'BRANCH') {
-      setSelectedBranch(params.branchId);
-      setSelectedStaffUser(params.operatorLabel);
-      setBranchFilter(params.branchId);
-    } else {
-      setSelectedBranch(params.branchId === '100' ? '105' : params.branchId);
-      setActiveAdminStaff(params.operatorLabel);
-      setBranchFilter('ALL');
-    }
-    clearWorkstationLock();
-    setIsSessionLocked(false);
-    setIsAuthenticated(true);
-    addAuditLog(
-      'User Session Sign-In',
-      `Authenticated into workstation as ${params.role} (${params.operatorLabel})`,
-      params.role
-    );
-    triggerToast(`Welcome ${params.operatorLabel} (${params.role})`);
   };
 
   const [cachedStaffList, setCachedStaffList] = useState<StaffAccount[] | null>(() => getCachedStaff());
@@ -4760,19 +4710,8 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     return count;
   }, [webhookEvents, deviceBySerialMap]);
 
-  // Show Sign-In Page when signed out (placed AFTER all hooks have executed!)
-  if (!isAuthenticated) {
-    return (
-      <ErrorBoundary>
-        <SignInPage
-          users={users}
-          theme={theme}
-          appSettings={appSettings}
-          onSignInSuccess={handleSignInSuccess}
-        />
-      </ErrorBoundary>
-    );
-  }
+  // Signed out: the sign-in page is shown by AuthGate (the only way in, checked by the database). Placed AFTER all hooks.
+  if (!isAuthenticated) return null;
 
   return (
     <>
@@ -5855,7 +5794,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       type="text"
                       value={branchStaffInput}
                       onChange={(e) => setBranchStaffInput(e.target.value)}
-                      placeholder="e.g. SOK Dara (27811), NI Oudomroth (10811)"
+                      placeholder="e.g. SOK Dara (20001), CHAN Sophea (20002)"
                       className="w-full px-3 py-2 rounded-xl text-xs border bg-slate-50 border-slate-200 text-slate-900"
                     />
                   </div>

@@ -649,5 +649,3 @@ function addDay(d: string): string {
   const t = Date.parse(`${d}T00:00:00Z`);
   return new Date(t + 86400000).toISOString().slice(0, 10);
 }
-
-export default PerformanceReportTab;

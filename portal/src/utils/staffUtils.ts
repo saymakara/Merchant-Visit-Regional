@@ -9,7 +9,7 @@ const STAFF_ALIASES_KEY = 'pos_staff_name_aliases';
 
 /**
  * Normalizes a staff name by stripping any trailing employee ID tag
- * (e.g. "CHHON Sohoung (27631)" -> "CHHON Sohoung") and cleaning excess whitespace.
+ * (e.g. "SOK Dara (20001)" -> "SOK Dara") and cleaning excess whitespace.
  */
 export function normalizeStaffName(name?: string | null): string {
   if (!name) return '';
@@ -17,7 +17,7 @@ export function normalizeStaffName(name?: string | null): string {
 }
 
 /**
- * Extracts employee ID from string if embedded (e.g. "CHHON Sohoung (27631)" -> "27631")
+ * Extracts employee ID from string if embedded (e.g. "SOK Dara (20001)" -> "20001")
  */
 export function extractEmpIdFromName(name?: string | null): string | undefined {
   if (!name) return undefined;
@@ -158,8 +158,8 @@ interface StaffDirectoryLookupResult {
 /**
  * Searches the Staff Directory and Branches to find a registered staff member.
  * Checks:
- * 1. Embedded EmpId in parenthesis (e.g. "KY Vibol (27267)" -> "27267")
- * 2. Exact match against user EmpId (e.g. "27267")
+ * 1. Embedded EmpId in parenthesis (e.g. "SOK Dara (20001)" -> "20001")
+ * 2. Exact match against user EmpId (e.g. "20001")
  * 3. Known aliases (old name -> current name)
  * 4. Exact match against user name (case-insensitive normalized)
  * 5. Username / contact / label

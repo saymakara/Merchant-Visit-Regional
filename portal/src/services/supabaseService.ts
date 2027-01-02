@@ -17,8 +17,8 @@ import {
 import { clearOnUserChange, cacheOwner, shareInflight, hasEarly, takeEarly } from '../utils/userScopedCache';
 
 /** Batch size and inter-batch delay for CSV / bulk device inserts (prevents connection pool exhaustion & payload timeouts). */
-export const CSV_BATCH_SIZE = 250;
-export const CSV_BATCH_DELAY_MS = 30;
+const CSV_BATCH_SIZE = 250;
+const CSV_BATCH_DELAY_MS = 30;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -27,7 +27,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Commas and brackets would split the filter, a trailing backslash makes the LIKE pattern invalid (the search then
  * fails with an error), and % * act as wildcards: all become a space, and repeated spaces are collapsed.
  */
-export function cleanSearchTerm(raw: string | null | undefined): string {
+function cleanSearchTerm(raw: string | null | undefined): string {
   return String(raw ?? '').replace(/[,()%*\\"]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -503,7 +503,7 @@ const posBatteryMemCache = new Map<string, { data: PosBatterySummary; at: number
 const posBatteryInflight = new Map<string, Promise<PosBatterySummary | null>>();
 let posBatteryRpcSupported: boolean | null = null;
 
-export function clearPosBatterySummaryCache(): void {
+function clearPosBatterySummaryCache(): void {
   posBatteryMemCache.clear();
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -702,7 +702,7 @@ export async function fetchDevicesPageFromSupabase(
 }
 
 let configuringCache: Device[] | null = null;
-export function clearConfiguringCache(): void {
+function clearConfiguringCache(): void {
   configuringCache = null;
   clearFresh('devices:configuring');
 }
@@ -1605,22 +1605,6 @@ export async function deleteHistoricalMerchantsOnServer(
   return Array.from(gone);
 }
 
-/** Super Admin: delete all Merchant History records (Error-Only Logging). */
-export async function deleteAllHistoricalMerchantsOnServer(): Promise<string> {
-  if (!isSupabaseConfigured) return '';
-  try {
-    const { error } = await supabase.from('historical_merchants').delete().not('record_id', 'is', null);
-    if (error) {
-      throw error;
-    }
-    emitPortalSync(['requisitions'], { broadcast: true });
-    return '';
-  } catch (err) {
-    await reportCaughtError('deleteAllHistoricalMerchantsOnServer', err);
-    return err instanceof Error ? err.message : String((err as any)?.message || 'Network error');
-  }
-}
-
 export async function dispatchRequisitionOnServer(
   reqId: string,
   serials: string[],
@@ -1832,7 +1816,7 @@ function mapFieldEvent(r: any): FieldEvent {
     revision: r.revision,
     kind: r.kind,
     deviceType: r.device_type,
-    serial: r.serial,
+    serial: r.serial ?? '',                                          // a record without a serial must not stop the whole list
     oldSerial: r.old_serial,
     oldBattery: r.old_battery,
     newBattery: r.new_battery,
@@ -1914,27 +1898,6 @@ export async function fetchFieldEventFull(id: number): Promise<FieldEvent | null
 }
 /** True when the record was read for a list (its full entry not here yet). */
 export const isSlimFieldEvent = (e: FieldEvent | null | undefined): boolean => Boolean(e && e.payload && e.payload.__slim);
-
-/** Waiting records fetched with strict server-side limit() and range(offset, offset + limit - 1). */
-export async function fetchPendingFieldEvents(limit = 1000, offset = 0): Promise<FieldEvent[] | null> {
-  const safeLimit = Math.max(1, Math.min(limit, 1000));
-  const safeOffset = Math.max(0, offset);
-  try {
-    const { data, error } = await supabase
-      .from('field_events')
-      .select(FIELD_EVENT_COLUMNS)
-      .eq('status', 'PENDING')
-      .order('received_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(safeLimit)
-      .range(safeOffset, safeOffset + safeLimit - 1);
-    if (error) throw error;
-    return (data || []).map(mapFieldEvent);
-  } catch (err) {
-    await reportCaughtError('fetchPendingFieldEvents', err, { showPopup: false });
-    return null;
-  }
-}
 
 /**
  * Fetches every PENDING record across 1,000-row pages so >1,000 waiting items are never truncated.
@@ -2103,20 +2066,6 @@ export async function fetchReviewedFieldEvents(limit = 1000, offset = 0): Promis
     return (data || []).map(mapFieldEvent);
   } catch (err) {
     await reportCaughtError('fetchReviewedFieldEvents', err, { showPopup: false });
-    return null;
-  }
-}
-
-export async function countPendingFieldEvents(): Promise<number | null> {
-  try {
-    const { count, error } = await supabase
-      .from('field_events')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'PENDING');
-    if (error) throw error;
-    return count || 0;
-  } catch (err) {
-    await reportCaughtError('countPendingFieldEvents', err, { showPopup: false });
     return null;
   }
 }
@@ -2512,7 +2461,7 @@ export function setCachedMonthlyInstallBuckets(
   } catch { /* ignore storage quota errors */ }
 }
 
-export function clearMonthlyInstallFieldEventsCache(): void {
+function clearMonthlyInstallFieldEventsCache(): void {
   fieldInstallsDeltaFrom = null;
   fieldInstallsCache = null;
   fieldInstallsCacheAt = 0;
@@ -2807,17 +2756,6 @@ export function subscribeToFieldEvents(
   return joinRecordFeed({ onChange, ...opts });
 }
 
-export async function recheckFieldEvent(id: number, branchId?: string): Promise<FieldIssue[]> {
-  try {
-    const { data, error } = await supabase.rpc('field_recheck', { p_id: id, p_branch: branchId || null });
-    if (error) throw error;
-    return Array.isArray(data) ? data : [];
-  } catch (err) {
-    await reportCaughtError('recheckFieldEvent', err, { target: String(id) });
-    throw new Error(err instanceof Error ? err.message : String((err as any)?.message || err));
-  }
-}
-
 export async function approveFieldEvent(
   id: number,
   note: string,
@@ -2918,7 +2856,7 @@ const qrColumns = () => (qrHasTag ? QR_COLUMNS + ',tag' : QR_COLUMNS);
 const isMissingTagCol = (err: any) => qrHasTag && /\btag\b/i.test(String(err?.message || '')) && (err?.code === '42703' || /does not exist|could not find/i.test(String(err?.message || '')));
 
 const num = (v: any): number | null => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
-export function mapQrEntry(r: any): QrEntry {
+function mapQrEntry(r: any): QrEntry {
   const attempts = Array.isArray(r.attempts) ? r.attempts : [];
   return {
     id: Number(r.id),

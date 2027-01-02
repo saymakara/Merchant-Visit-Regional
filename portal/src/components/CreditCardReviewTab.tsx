@@ -961,6 +961,31 @@ const CcRow = memo(function CcRow({ e, no, open, onToggle, canReview, onReviewed
   };
   const followSoon = !!e.docLastFollowup && Date.now() - new Date(e.docLastFollowup).getTime() < 10 * 60 * 1000;
 
+  // (2 Jan 2027) the reason, note and send button: the same for rejecting and for changing a decision
+  const rejectForm = (placeholder: string, sendLabel: string) => (
+    <>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {CC_REJECT_REASONS.map((r) => (
+          <button key={r} type="button" onClick={() => setReason(r)} aria-pressed={reason === r} data-allow-repeat
+            className={`px-2.5 py-1 rounded-lg border text-[12px] cursor-pointer ${reason === r ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>{r}</button>
+        ))}
+      </div>
+      {reason === 'Other' && (
+        <input aria-label="Other reason" value={other} onChange={(ev) => setOther(ev.target.value)} maxLength={200} placeholder="Write the reason"
+          className="w-full mb-2 px-3 py-2 text-xs rounded-lg border border-slate-200" />
+      )}
+      <textarea aria-label="Note to staff" value={note} onChange={(ev) => setNote(ev.target.value)} maxLength={500} rows={2}
+        placeholder={placeholder} className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200" />
+      <div className="flex items-center gap-2 mt-2">
+        <button type="button" disabled={busy || !(reason === 'Other' ? other.trim() : reason)} onClick={() => act('REJECT')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{sendLabel}
+        </button>
+        <button type="button" onClick={() => setMode('none')} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs cursor-pointer">Cancel</button>
+      </div>
+    </>
+  );
+
   return (
     <div className={checked ? "bg-sky-50/80" : "hover:bg-slate-50/70"}>
       <div
@@ -1142,50 +1167,14 @@ const CcRow = memo(function CcRow({ e, no, open, onToggle, canReview, onReviewed
                 </button>
               )}
               <div className="text-[12px] text-slate-600 mb-1.5">{e.reviewStatus === 'REJECTED' ? 'Or keep it rejected with another reason / note:' : 'Reject instead – reason (shown in the staff group):'}</div>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {CC_REJECT_REASONS.map((r) => (
-                  <button key={r} type="button" onClick={() => setReason(r)} aria-pressed={reason === r} data-allow-repeat
-                    className={`px-2.5 py-1 rounded-lg border text-[12px] cursor-pointer ${reason === r ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>{r}</button>
-                ))}
-              </div>
-              {reason === 'Other' && (
-                <input aria-label="Other reason" value={other} onChange={(ev) => setOther(ev.target.value)} maxLength={200} placeholder="Write the reason"
-                  className="w-full mb-2 px-3 py-2 text-xs rounded-lg border border-slate-200" />
-              )}
-              <textarea aria-label="Note to staff" value={note} onChange={(ev) => setNote(ev.target.value)} maxLength={500} rows={2}
-                placeholder="Optional note to the staff member" className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200" />
-              <div className="flex items-center gap-2 mt-2">
-                <button type="button" disabled={busy || !(reason === 'Other' ? other.trim() : reason)} onClick={() => act('REJECT')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
-                  {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{e.reviewStatus === 'REJECTED' ? 'Update rejection & reply in group' : 'Change to Rejected & reply in group'}
-                </button>
-                <button type="button" onClick={() => setMode('none')} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs cursor-pointer">Cancel</button>
-              </div>
+              {rejectForm('Optional note to the staff member', e.reviewStatus === 'REJECTED' ? 'Update rejection & reply in group' : 'Change to Rejected & reply in group')}
             </div>
           )}
 
           {canReview && e.reviewStatus === 'PENDING' && mode === 'reject' && (
             <div className="mt-3 rounded-xl border border-rose-200 bg-white p-3" aria-label="Reject entry">
               <div className="text-[12px] font-semibold text-rose-800 mb-2">Reason for rejecting (shown in the staff group)</div>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {CC_REJECT_REASONS.map((r) => (
-                  <button key={r} type="button" onClick={() => setReason(r)} aria-pressed={reason === r} data-allow-repeat
-                    className={`px-2.5 py-1 rounded-lg border text-[12px] cursor-pointer ${reason === r ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>{r}</button>
-                ))}
-              </div>
-              {reason === 'Other' && (
-                <input aria-label="Other reason" value={other} onChange={(ev) => setOther(ev.target.value)} maxLength={200} placeholder="Write the reason"
-                  className="w-full mb-2 px-3 py-2 text-xs rounded-lg border border-slate-200" />
-              )}
-              <textarea aria-label="Note to staff" value={note} onChange={(ev) => setNote(ev.target.value)} maxLength={500} rows={2}
-                placeholder="Optional note to the staff member, e.g. what to do next" className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200" />
-              <div className="flex items-center gap-2 mt-2">
-                <button type="button" disabled={busy || !(reason === 'Other' ? other.trim() : reason)} onClick={() => act('REJECT')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
-                  {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}Reject &amp; reply in group
-                </button>
-                <button type="button" onClick={() => setMode('none')} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs cursor-pointer">Cancel</button>
-              </div>
+              {rejectForm('Optional note to the staff member, e.g. what to do next', 'Reject & reply in group')}
             </div>
           )}
         </motion.div>
