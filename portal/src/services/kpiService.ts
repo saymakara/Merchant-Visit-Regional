@@ -98,6 +98,10 @@ export interface KpiPointRule {
   itemGroup?: string;
   description: string;
   points: number;
+  /** Free Item ID typed by Admin HQ (SQL 20); display only. */
+  itemId?: string;
+  /** (1 Jan 2027, SQL 20) the points of earlier days: `points` for every day before `until` */
+  history?: { until: string; points: number }[];
   /** (2 Dec 2026) points for Regional staff; null / missing = the same as `points` (Phnom Penh) */
   pointsRegional?: number | null;
   unit: string;
@@ -212,9 +216,15 @@ export interface KpiTargets {
   regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
   /** (3 Dec 2026) Regional grades A / B / C; null = not set up yet (SQL of 3 Dec 2026 not run) */
   regionalGrades?: KpiRegionalGrades | null;
+  /** (1 Jan 2027, SQL 20) the targets of earlier days: `targets` for every day before `until`, oldest first */
+  history?: { until: string; targets: KpiTargets }[];
   updatedBy: string | null;
   updatedAt: string | null;
 }
+
+/** (1 Jan 2027) The targets valid on a day (yyyy-mm-dd): a day before a change keeps the targets of then. */
+export const kpiTargetsOn = <T extends KpiTargets | null | undefined>(t: T, day: string): T =>
+  ((t?.history || []).find((h) => day < h.until)?.targets as T) ?? t;
 
 /** (2 Dec 2026) The targets of a region: Regional staff use each Regional target that is set, else the Phnom Penh one. */
 export function kpiTargetsForRegion(t: KpiTargets, regional: boolean): KpiTargets {
@@ -280,10 +290,17 @@ export interface KpiRawCounts {
   /** (4 Nov 2026) tasks of the rules added for the Merchant Visit app (POS_MAINT, POS_INACTIVE, POS_RETURN, MV_<activity>):
    *  { rule code: count }. The server counts only active rules. */
   extra?: Record<string, number>;
+  /** (1 Jan 2027, SQL 20) days before a change of the KPI points: { rule code: points to add (or take away) } so those days keep
+   *  the points valid then. count x the rule's points + this = the points of the task. */
+  pastPts?: Record<string, number>;
 }
 
 /** Adds the "extra" counts of `src` into `target` (branch and grand totals). */
 export function addExtraCounts(target: KpiRawCounts, src: KpiRawCounts): void {
+  if (src.pastPts) {
+    const p = target.pastPts || (target.pastPts = {});
+    for (const [k, n] of Object.entries(src.pastPts)) p[k] = Math.round(((p[k] || 0) + (Number(n) || 0)) * 100) / 100;
+  }
   if (!src.extra) return;
   const t = target.extra || (target.extra = {});
   for (const [k, n] of Object.entries(src.extra)) t[k] = (t[k] || 0) + (Number(n) || 0);
@@ -501,6 +518,10 @@ const DEFAULT_KPI_RULES: KpiPointRule[] = [
   { code: 'MV_STANDBY_VIP_HALF_DAY', category: 'Merchant Visit', subCategory: 'Standby VIP - Half Day', description: 'Merchant Visit app: Standby VIP Merchant, half day', points: 0, unit: 'per standby', active: true, isSystem: true, sortOrder: 151, updatedBy: null, updatedAt: null },
   { code: 'MV_ADD_DUAL_CCY', category: 'Merchant Visit', subCategory: 'Add Dual CCY', description: 'Merchant Visit app: Add Dual CCY', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 152, updatedBy: null, updatedAt: null },
   { code: 'MV_QR_API_INSPECTION', category: 'Merchant Visit', subCategory: 'QR API Inspection', description: 'Merchant Visit app: QR API Inspection (also with a POS Terminal / SB Inspection)', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 153, updatedBy: null, updatedAt: null },
+  { code: 'MV_GIANT_QR_INSTALLATION', category: 'Merchant Visit', subCategory: 'Giant QR Installation', description: 'Merchant Visit app: Giant QR Installation', points: 0, unit: 'per visit', active: true, isSystem: true, sortOrder: 154, updatedBy: null, updatedAt: null },
+  { code: 'MV_KYC', category: 'Merchant Visit', subCategory: 'KYC', description: 'KYC done with the merchant at a KHQR Installation (KYC switch in the Merchant Visit app)', points: 0, unit: 'per KYC', active: true, isSystem: true, sortOrder: 155, updatedBy: null, updatedAt: null },
+  { code: 'MV_KHQR_FOLLOW_UP_CALL', category: 'KHQR', subCategory: 'KHQR Follow-up Call', description: 'Survey quality call or recall after a KHQR Installation, Call Result Success', points: 2, unit: 'per call', active: true, isSystem: true, sortOrder: 156, updatedBy: null, updatedAt: null },
+  { code: 'MV_KHQR_CALL_NOT_SUCCESS', category: 'KHQR', subCategory: 'KHQR Follow-up Call - Not Success', description: 'Survey quality call or recall after a KHQR Installation, Call Result Not Success', points: 0, unit: 'per call', active: true, isSystem: true, sortOrder: 157, updatedBy: null, updatedAt: null },
 ];
 
 const DEFAULT_KPI_TARGETS: KpiTargets = {
@@ -944,6 +965,8 @@ function mapRule(r: any): KpiPointRule {
     itemGroup: String(r.item_group || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
+    itemId: String(r.item_id || ''),
+    history: Array.isArray(r.points_history) ? r.points_history.map((h: { until?: string; points?: number }) => ({ until: String(h.until || ''), points: Number(h.points) || 0 })) : [],
     pointsRegional: r.points_regional === null || r.points_regional === undefined || r.points_regional === '' ? null : Number(r.points_regional),
     unit: String(r.unit || 'per task'),
     active: r.active !== false,
@@ -956,6 +979,18 @@ function mapRule(r: any): KpiPointRule {
 
 const numOrNull = (v: unknown): number | null =>
   v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+
+/** The targets of earlier days (oldest first); a staff member has the same grade then as now, only the grade's target was different. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapTargetsHistory(t: any): { until: string; targets: KpiTargets }[] {
+  return t.targets_history
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map((h: any) => ({
+      until: String(h?.until || ''),
+      targets: mapTargets({ ...h?.targets, reg_grades: h?.targets?.reg_grades ? { ...h.targets.reg_grades, staff: t.reg_grades?.staff, default: t.reg_grades?.default } : null }),
+    }))
+    .sort((a: { until: string }, b: { until: string }) => a.until.localeCompare(b.until));
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapTargets(t: any): KpiTargets {
@@ -983,6 +1018,7 @@ function mapTargets(t: any): KpiTargets {
       staffQuarterlyTarget: numOrNull(t?.reg_staff_quarterly_target),
     },
     regionalGrades: mapGrades(t?.reg_grades),
+    ...(Array.isArray(t?.targets_history) && t.targets_history.length ? { history: mapTargetsHistory(t) } : {}),
     updatedBy: t?.updated_by || null,
     updatedAt: t?.updated_at || null,
   };
@@ -1014,6 +1050,7 @@ function mapRawCounts(r: any): KpiRawCounts {
     extra: r.extra && typeof r.extra === 'object'
       ? Object.fromEntries(Object.entries(r.extra).map(([k, v]) => [k, Number(v) || 0]))
       : {},
+    ...(r.pd && typeof r.pd === 'object' ? { pastPts: Object.fromEntries(Object.entries(r.pd).map(([k, v]) => [k, Number(v) || 0])) } : {}),
   };
 }
 
@@ -1275,6 +1312,16 @@ export async function saveKpiRuleOnServer(rule: {
   const mapped = mapRule(data);
   patchCachedKpiRule(mapped);
   emitPortalSync(['kpi', 'kpicfg'], { broadcast: true, skipInvalidate: true });
+  return mapped;
+}
+
+/** (1 Jan 2027) Saves only the free Item ID: points and KPI figures are not touched. */
+export async function saveKpiItemId(code: string, itemId: string): Promise<KpiPointRule> {
+  const { data, error } = await supabase.rpc('kpi_item_id_save', { p: { code, item_id: itemId } });
+  if (error) throw new Error(error.message);
+  const mapped = mapRule(data);
+  patchCachedKpiRule(mapped);
+  emitPortalSync(['kpicfg'], { broadcast: true, skipInvalidate: true });
   return mapped;
 }
 
