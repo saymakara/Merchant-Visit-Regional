@@ -21,7 +21,7 @@ const action = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl font-semibol
 type Row = EvalScore & { rank: number };
 const code = (s: Row) => { const c = branchCode(s.staff.branch_code); return /^\d+$/.test(c) ? Number(c) : c; };
 /** What a click on a heading sorts by; m-01 to m-12 are the months of Annually. */
-const ORDER: Accessors<Row> = { rank: (s) => s.rank, name: (s) => s.staff.name, id: (s) => s.staff.id, branch: (s) => s.staff.branch, code, target: (s) => s.target, pts: (s) => s.pts, kpi: (s) => s.kpi, total: (s) => s.total,
+const ORDER: Accessors<Row> = { rank: (s) => s.rank, name: (s) => s.staff.name, id: (s) => s.staff.id, branch: (s) => s.staff.branch, code, grade: (s) => s.staff.grade || '', target: (s) => s.target, pts: (s) => s.pts, kpi: (s) => s.kpi, total: (s) => s.total,
   score: (s) => s.parts[1] + s.parts[2] + s.parts[3], ...Object.fromEntries([0, 1, 2, 3].map((i) => [`p${i}`, (s: Row) => s.parts[i]])),
 ...Object.fromEntries(yearMonths('').map(([m]) => [`m${m}`, (s: Row) => Object.entries(s.byMonth || {}).find(([k]) => k.endsWith(m))?.[1]])) };
 type View = 'month' | 'tick' | 'year' | 'best';
@@ -138,7 +138,7 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
         <div className={`@container overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
           {view === 'year' ? <YearTable year={month.slice(0, 4)} now={pages[0].now} finished={finished} head={head} rows={list.slice(pg.start, pg.drawEnd)} /> : (
           <table className="w-full md:min-w-[940px] @min-[1560px]:table-fixed @min-[1850px]:[&_td]:!px-3 @min-[1850px]:[&_th]:!px-3 md:[&_td]:!px-1.5 md:[&_th]:!px-1.5 text-left">
-            <thead><tr>{view === 'best' ? <SortTh k="rank" {...head} align="center" className={`${th} text-center md:w-12 @min-[1560px]:w-14`}>No.</SortTh> : <th className={`${th} text-center md:w-9 @min-[1560px]:w-11 @min-[1850px]:w-14`}>No.</th>}<SortTh k="name" {...head} className={`${th} @min-[1560px]:w-[170px] @min-[1850px]:w-[200px]`}>Staff Name</SortTh><SortTh k="id" {...head} align="center" className={`${th} text-center md:w-[58px] @min-[1560px]:w-[72px] @min-[1850px]:w-[90px]`}>Staff ID</SortTh><SortTh k="branch" {...head} className={`${th} @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:!whitespace-nowrap md:w-[86px] @min-[1560px]:w-[94px] @min-[1850px]:w-[110px]`}>Branch Code</SortTh>
+            <thead><tr>{view === 'best' ? <SortTh k="rank" {...head} align="center" className={`${th} text-center md:w-12 @min-[1560px]:w-14`}>No.</SortTh> : <th className={`${th} text-center md:w-9 @min-[1560px]:w-11 @min-[1850px]:w-14`}>No.</th>}<SortTh k="name" {...head} className={`${th} @min-[1560px]:w-[170px] @min-[1850px]:w-[200px]`}>Staff Name</SortTh><SortTh k="id" {...head} align="center" className={`${th} text-center md:w-[58px] @min-[1560px]:w-[72px] @min-[1850px]:w-[90px]`}>Staff ID</SortTh><SortTh k="branch" {...head} className={`${th} @min-[1560px]:w-[190px] @min-[1850px]:w-[230px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:!whitespace-nowrap md:w-[86px] @min-[1560px]:w-[94px] @min-[1850px]:w-[110px]`}>Branch Code</SortTh><SortTh k="grade" {...head} align="center" className={`${th} text-center md:w-[52px] @min-[1560px]:w-[64px] @min-[1850px]:w-[80px]`}>Grade</SortTh>
               {[view === 'month' ? 'Monthly Target' : 'Year Target', 'Actual Performance', 'KPI Percentage'].map((x, i) => <SortTh key={x} k={['target', 'pts', 'kpi'][i]} {...head} align="center" className={`${th} text-center md:w-[84px] @min-[1560px]:w-[92px] @min-[1850px]:w-[120px]`}>{x}</SortTh>)}
               {EVAL_PARTS.map((p) => <SortTh key={p.n} k={`p${p.n - 1}`} {...head} align="center" className={`${th} text-center md:w-[84px] ${PART_W[p.n - 1]} ${PART_TEXT[p.n - 1]}`}>{p.title} <span className="font-normal opacity-80">({p.weight})</span></SortTh>)}
               <SortTh k="total" {...head} align="center" className={`${th} text-center md:w-[74px] @min-[1560px]:w-[90px] @min-[1850px]:w-[110px]`}>Total</SortTh>{view === 'month' && <th className={`${th} md:w-7 @min-[1560px]:w-10`}><span className="sr-only">Action</span></th>}</tr></thead>
@@ -147,14 +147,14 @@ export function StaffEvaluation({ branch, zoneLead, staff, sameBranch, toast }: 
                 <tr key={s.staff.id} onClick={view === 'month' ? () => setWho(s.staff.id) : undefined} className={`border-t border-slate-100 ${view === 'month' ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{s.rank}</td>
                   <td className={`${td} font-medium text-slate-900`}>{s.staff.name}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{s.staff.id}</td>
-                  <td className={`${td} text-slate-700`}>{s.staff.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td>
+                  <td className={`${td} text-slate-700`}>{s.staff.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td><td className={`${td} text-center text-slate-700`} data-eval-grade>{s.staff.grade || '—'}</td>
                   {[num(s.target), num(s.pts), `${num(s.kpi)}%`].map((v, i) => <td key={i} className={`${td} text-center tabular-nums text-slate-700`}>{v}</td>)}
                   {s.parts.map((v, i) => <td key={i} className={`${td} text-center tabular-nums ${s.off[i] ? amber : 'text-slate-700'}`}>{num(v)}</td>)}
                   <td className={`${td} text-center tabular-nums`}><span className="text-[15px] font-semibold text-[#002F4A]">{num(s.total)}%</span>{!!s.count && <div className="text-xs text-slate-500">{s.count} {s.count === 1 ? 'deduction' : 'deductions'}</div>}</td>
                   {view === 'month' && <td className={`${td} text-center`}><button type="button" aria-label={`Open ${s.staff.name}`} onClick={(e) => { e.stopPropagation(); setWho(s.staff.id); }} className="inline-flex items-center gap-1 rounded-md p-1 text-sm font-semibold text-[#1e5b88] cursor-pointer"><span className="md:sr-only">Open</span><ChevronRight className="w-4 h-4" aria-hidden /></button></td>}
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={14} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
+              {!rows.length && <tr><td colSpan={15} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
             </tbody>
           </table>
           )}
@@ -298,18 +298,18 @@ function YearTable({ year, now, finished, rows, head }: { year: string; now: str
   return (
     <table className="w-full md:min-w-[940px] @min-[1560px]:table-fixed md:[&_td]:!px-1 md:[&_th]:!px-1 md:[&_:is(td,th):nth-child(2)]:!pl-3 @min-[1560px]:[&_:is(td,th)]:!px-2 text-left">
       <thead><tr><th className={`${th} text-center md:w-9 @min-[1560px]:w-12`}>No.</th><SortTh k="name" {...head} className={`${th} @min-[1560px]:w-[190px]`}>Staff Name</SortTh><SortTh k="id" {...head} align="center" className={`${th} text-center md:w-[58px] @min-[1560px]:w-[80px]`}>Staff ID</SortTh>
-        <SortTh k="branch" {...head} className={`${th} @min-[1560px]:w-[220px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:!whitespace-nowrap md:w-[88px] @min-[1560px]:w-[104px]`}>Branch Code</SortTh>
+        <SortTh k="branch" {...head} className={`${th} @min-[1560px]:w-[220px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:!whitespace-nowrap md:w-[88px] @min-[1560px]:w-[104px]`}>Branch Code</SortTh><SortTh k="grade" {...head} align="center" className={`${th} text-center md:w-[52px] @min-[1560px]:w-[64px]`}>Grade</SortTh>
         {months.map(([m, name]) => <SortTh key={m} k={`m${m.slice(4)}`} {...head} align="center" className={`${th} text-center`}>{name}</SortTh>)}<SortTh k="total" {...head} align="center" className={`${th} text-center md:w-[74px] @min-[1560px]:w-[110px]`}>Average</SortTh></tr></thead>
       <tbody>
         {rows.map((s) => (
           <tr key={s.staff.id} className="border-t border-slate-100 hover:bg-slate-50">
             <td className={`${td} ${n} text-slate-500`}>{s.rank}</td><td className={`${td} font-medium text-slate-900`}>{s.staff.name}</td><td className={`${td} ${n} text-slate-700`}>{s.staff.id}</td>
-            <td className={`${td} text-slate-700`}>{s.staff.branch}</td><td className={`${td} ${n} text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td>
+            <td className={`${td} text-slate-700`}>{s.staff.branch}</td><td className={`${td} ${n} text-slate-700`}>{branchCode(s.staff.branch_code) || '—'}</td><td className={`${td} ${n} text-slate-700`} data-eval-grade>{s.staff.grade || '—'}</td>
             {months.map(([m]) => { const v = s.byMonth?.[m]; return <td key={m} className={`${td} md:!text-[13px] ${n} ${v == null ? 'text-slate-300' : m === now && finished ? 'text-slate-400' : 'text-slate-700'}`}>{v == null ? '—' : `${num(v)}%`}</td>; })}
             <td className={`${td} ${n}`}><span className="text-[15px] font-semibold text-[#002F4A]">{num(s.total)}%</span></td>
           </tr>
         ))}
-        {!rows.length && <tr><td colSpan={18} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
+        {!rows.length && <tr><td colSpan={19} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
       </tbody>
     </table>
   );

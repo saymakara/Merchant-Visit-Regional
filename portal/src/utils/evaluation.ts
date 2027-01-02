@@ -4,7 +4,7 @@
  *  Regional (SQL 21): every staff member has the target of the own grade; there are no leave records, so nothing goes to 0 by itself.
  *  No item goes below 0; an operational mistake (* and **) comes off part 3, which does not go below 0. */
 export interface EvalItem { code: string; part: number; text: string; weight: number; /** starts at 0, points are added */ add?: boolean }
-export interface EvalStaff { id: string; name: string; branch: string; /** SQL 122 */ branch_code?: string | null; zone_lead: string | null; /** the monthly target of the grade */ target?: number; pts: number }
+export interface EvalStaff { id: string; name: string; branch: string; /** SQL 122 */ branch_code?: string | null; /** SQL 26: A to D */ grade?: string | null; zone_lead: string | null; /** the monthly target of the grade */ target?: number; pts: number }
 export interface EvalMinus { id: number; staff_id: string; item: string; day: string; pts: number; reason: string; by: string; /** SQL 125: not there for points taken off from the leave records */ at?: string; /** from the leave records, not by a manager */ auto?: boolean; ended_by: string | null; ended_at: string | null }
 export interface EvalLeave { id?: number; time?: string | null; note?: string | null; /** a manager decided: points off, or no deduction */ checked?: boolean; staff_id: string; kind: string; from: string; to: string }
 export interface EvalPage { can: boolean; me: string | null; month: string; target: number; now: string; open: boolean; items: EvalItem[]; staff: EvalStaff[]; minus: EvalMinus[]; leave: EvalLeave[] }
