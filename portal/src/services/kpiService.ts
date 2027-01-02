@@ -1543,3 +1543,17 @@ export async function saveKpiEventSettings(s: Omit<KpiEventSettings, 'updatedBy'
   summaryCache.clear();
   return mapEventSettings(data);
 }
+
+// ───────────── (31 Dec 2026) KYC on / off in the Merchant Visit app (Settings > KPI Points & Rules, Super Admin; SQL 21) ─────────────
+export interface KycSwitch { on: boolean; updatedBy: string; updatedAt: string }
+const kycSwitch = (d: any): KycSwitch => ({ on: d?.on !== false, updatedBy: String(d?.updated_by || ''), updatedAt: String(d?.updated_at || '') });   // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function fetchKycSwitch(): Promise<KycSwitch> {
+  const { data, error } = await supabase.rpc('kyc_switch_get');
+  if (error) throw new Error(error.message);
+  return kycSwitch(data);
+}
+export async function saveKycSwitch(on: boolean): Promise<KycSwitch> {
+  const { data, error } = await supabase.rpc('kyc_switch_set', { p: { on } });
+  if (error) throw new Error(error.message.replace(/^INPUT: /, ''));
+  return kycSwitch(data);
+}

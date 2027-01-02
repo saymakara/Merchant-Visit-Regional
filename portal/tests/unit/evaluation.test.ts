@@ -1,0 +1,78 @@
+// (1 Jan 2027) Staff Evaluation: the score of a month, Staff of the Year and the Excel rows.
+import { applyTicks, tickState, evalMonths, leaveHint, mean, monthScores, pointsLeft, scoreOf, lastDay, yearScores, type EvalMinus, type EvalPage } from '../../src/utils/evaluation';
+import { staffEvaluationSheet } from '../../src/utils/evaluationExcel';
+import { annualSheet } from '../../src/utils/evaluationExcel';
+import { annualReport, monthlyReport, reportFigures } from '../../src/utils/evaluationReport';
+import { buildXlsx } from '../../src/utils/xlsx';
+
+let bad = 0;
+const ok = (c: boolean, t: string, got?: unknown) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + t + (c ? '' : ' ' + JSON.stringify(got))); };
+const W: Array<[string, number, number]> = [['KPI', 1, 70], ['COMPLAINT', 2, 2], ['COMPLIMENT', 2, 4], ['REPORTS', 2, 1], ['SUPPORT', 2, 2], ['TEAMWORK', 2, 1], ['NO_MISTAKE', 3, 5], ['COMPLIANCE', 3, 5], ['MISTAKE', 3, -5], ['MISTAKE_LOSS', 3, -10], ['LEAVE', 4, 4], ['HOURS', 4, 2], ['UNIFORM', 4, 2], ['BEHAVIOR', 4, 2]];
+const S = (id: string, pts: number) => ({ id, name: `Staff ${id}`, branch: 'Sample', zone_lead: null, pts });
+const M = (staff_id: string, item: string, pts: number, ended = false): EvalMinus => ({ id: 1, staff_id, item, day: '2027-01-05', pts, reason: 'Sample reason', by: 'Manager', at: '', ended_by: ended ? 'x' : null, ended_at: ended ? 'x' : null });
+const P = (month: string, staff: EvalPage['staff'], minus: EvalMinus[] = [], now = '2027-04'): EvalPage => ({ can: true, me: null, month, target: 1900, now, open: true, items: W.map(([code, part, weight]) => ({ code, part, weight, text: code, add: code === 'COMPLIMENT' })), staff, minus, leave: [] });
+const T = (pts: number, minus: EvalMinus[] = []) => { const p = P('2027-01', [S('1', pts)], minus); return scoreOf(p.staff[0], p, minus); };
+ok(T(1900).total === 96 && T(1900, [M('1', 'COMPLIMENT', 4)]).total === 100, '100% and no deduction: 96, with the full compliments 100', T(1900));
+ok(T(2850).parts[0] === 105 && T(2850).total === 131, 'the example of the sheet: 150% gives 105, total 131', T(2850));
+ok(T(5700).total === 236, 'no maximum: 300% gives 210 + 26', T(5700));
+ok(T(0).total === 26, 'no KPI points: 26');
+const c = T(1995, [M('1', 'COMPLIMENT', 2), M('1', 'COMPLIMENT', 2), M('1', 'COMPLAINT', 2), M('1', 'MISTAKE', 5), M('1', 'HOURS', 1)]);
+ok(c.total === 95.5 && c.parts.join() === '73.5,8,5,9' && c.count === 3, 'the sample: 73.5 + 8 + 5 + 9 = 95.5', c);
+ok(T(0, [M('1', 'MISTAKE_LOSS', 10)]).parts[2] === 0, 'financial loss: part 3 at 0');
+ok(T(0, [M('1', 'MISTAKE_LOSS', 10), M('1', 'MISTAKE', 5), M('1', 'COMPLIANCE', 5)]).total === 16, 'part 3 never below 0');
+ok(T(0, [M('1', 'UNIFORM', 2), M('1', 'UNIFORM', 1)]).parts[3] === 8, 'an item never below 0');
+ok(T(0, [M('1', 'UNIFORM', 2, true), M('2', 'UNIFORM', 2)]).total === 26, 'a removed deduction and one of another person do not count');
+ok(monthScores(P('2027-01', [S('1', 950), S('2', 1900)])).map((x) => x.staff.id).join() === '2,1', 'highest total first');
+const y = yearScores([P('2027-04', [S('1', 10)]), P('2027-01', [S('1', 1900)]), P('2027-02', [S('1', 3800), S('2', 1900)], [M('1', 'LEAVE', 4)])]);
+ok(y.find((x) => x.staff.id === '1')!.total === 129 && y[0].months === 2, 'year: average of the finished months', y);
+ok(y.find((x) => x.staff.id === '2')!.months === 1, 'who joined later: average of the own months');
+ok(yearScores([P('2027-01', [S('1', 1900)], [], '2027-01')])[0].total === 96, 'January: the running month');
+ok(evalMonths('2027-03-09').join() === '2027-03,2027-02,2027-01' && evalMonths('2028-01-01').length === 13, 'months');
+ok(leaveHint('HOURS', [{ staff_id: '1', kind: 'LATE', from: '2027-01-11', to: '2027-01-11' }]) === 'Leave records: late 11 Jan' && leaveHint('UNIFORM', []) === '', 'leave records');
+const au = T(1900, [{ ...M('1', 'HOURS', 2), auto: true }, { ...M('1', 'LEAVE', 4), auto: true }]);
+ok(au.parts[3] === 4 && au.total === 90 && au.count === 0, 'late, and more than 1.5 days of leave: 6 points less, not counted as deductions', au);
+const x = staffEvaluationSheet(P('2027-01', [S('1', 2850)], [M('1', 'MISTAKE', 5)]), S('1', 2850)), txt = JSON.stringify(x.rows);
+ok(x.rows.length === 4 + 14 + 1 && txt.includes('"150%"') && txt.includes('"105%"') && txt.includes('"126%"') && x.merges!.includes('A6:A10'), 'Excel in the layout of the sheet', x.rows);
+ok(T(0, [M('1', 'COMPLIMENT', 3), M('1', 'COMPLIMENT', 3)]).parts[1] === 10 && T(0, [M('1', 'COMPLIMENT', 2)]).count === 0 && T(0, [M('1', 'COMPLIMENT', 2)]).off.join() === 'false,false,false,false', 'compliments: up to 4, not a deduction');
+const lv = (id: number, staff_id: string, kind: string, from: string, checked = false) => ({ id, staff_id, kind, from, to: from, checked });
+const q: EvalPage = { ...P('2027-04', [S('1', 0), S('2', 0)]), me: '2', leave: [lv(1, '1', 'LATE', '2027-04-09'), lv(2, '1', 'EARLY', '2027-04-02'), lv(3, '1', 'LATE', '2027-04-03', true), lv(4, '1', 'ANNUAL', '2027-04-04'), lv(5, '2', 'LATE', '2027-04-05'), lv(6, '9', 'LATE', '2027-04-06')] };
+ok(pointsLeft(q.items[12], '1', [M('1', 'UNIFORM', 1.5)]) === 0.5 && pointsLeft(q.items[8], '1', [M('1', 'MISTAKE', 5)]) === Infinity && pointsLeft(q.items[2], '1', []) === 4 && pointsLeft(q.items[2], '1', [M('1', 'COMPLIMENT', 3)]) === 1, 'points left');
+ok(lastDay('2027-01', '2027-02-03') === '2027-01-31' && lastDay('2027-02', '2027-02-03') === '2027-02-03', 'last day');
+ok(T(2175.5).kpi === 114.5 && T(2175.5).parts[0] === 80.2, '114.5% x 70 = 80.15 rounds up to 80.2', T(2175.5));
+// Monthly Report
+const Z = (id: string, pts: number, zone_lead: string | null) => ({ ...S(id, pts), zone_lead });
+const feb = P('2027-02', [Z('1', 1995, 'Lead A'), Z('2', 1900, 'Lead B'), Z('3', 570, ' '), Z('4', 2850, 'Lead A')], [M('1', 'COMPLAINT', 2), M('2', 'UNIFORM', 1), M('1', 'UNIFORM', 1), M('4', 'COMPLIMENT', 3), M('3', 'UNIFORM', 2, true), M('9', 'UNIFORM', 2)], '2027-03');
+const fg = reportFigures([feb]);
+ok(fg.list.map((i) => i.total).join() === '134,96.5,95,47' && fg.total === 93.1 && fg.down === 3 && fg.praise === 1, 'report: totals; removed records and other people do not count', fg);
+ok(fg.groups.map((g) => g.n).join() === '1,2,0,1' && fg.zones.map((z) => `${z.name} ${z.n} ${z.total}`).join() === 'Lead A 2 115.3,Lead B 1 95,No Supervisor 1 47', 'report: score groups and zones, who has no Supervisor comes last', [fg.groups, fg.zones]);
+ok(fg.items[0].text === 'UNIFORM' && fg.items[0].n === 2 && fg.items[0].pts === 2, 'report: most common deduction first', fg.items);
+const rp = monthlyReport(feb, P('2027-01', [S('1', 1900)], [], '2027-03'), '2027-03-02'), rt = JSON.stringify(rp);
+ok(rp.map((i) => i.name).join() === 'Summary,Staff KPI Performance' && rp[1].rows.length === 8 && JSON.stringify(rp[1].rows[4].c.slice(6).map((x) => (x as { n: number }).n)) === '[1900,2850,150,105,9,10,10,134]', 'report: sheets and rows', rp.map((i) => i.rows.length));
+ok(rt.includes('decreased from 96% in January to 93.1%') && !rt.includes('not finished'), 'report: compared with the month before');
+const jan = JSON.stringify(monthlyReport(P('2027-01', [S('1', 1900)], [], '2027-01'), null, '2027-01-02'));
+ok(jan.includes('average total score is 96%') && jan.includes('Previous month') && jan.includes('not finished: figures up to 2 Jan 2027') && jan.includes('No deductions were recorded.') && !/NaN|undefined|Infinity/.test(jan + rt), 'report: January has no month before, a running month says so');
+ok(!/NaN|undefined|Infinity/.test(JSON.stringify(monthlyReport(P('2027-01', []), null, '2027-02-02'))), 'report: a month without staff');
+const det = monthlyReport(feb, null, '2027-03-02', [2, 4])[1], cols = det.rows[4].c.length, first = det.rows.find((i) => JSON.stringify(i.c[2] || '').includes('"1"'))!;
+ok(det.rows.length === 9 && det.filterRow === 5 && det.merges!.join() === 'K4:O4,Q4:T4' && cols === 21 && det.widths!.length === cols && det.rows[3].c.length === cols && first.c.length === cols, 'report: parts 2 and 4 item by item, part 3 as one column', [det.merges, cols]);
+ok(!JSON.stringify(det.rows).includes('Sample reason') && first.c.slice(10, 16).map((i) => (i as { n: number }).n).join() === '0,0,1,2,1,10', 'report: points of every item, no reasons', first.c);
+ok(mean([99.6, 99.7]) === 99.7 && mean([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) === 0.4 && mean([]) === 0, 'average: an exact half rounds up');
+// Annual Report: 3 finished months, staff 2 joined in February, April is still running
+const yr = [P('2027-01', [{ ...S('1', 1900), branch_code: '101' }], [], '2027-04'), P('2027-02', [S('1', 2850), S('2', 950)], [M('1', 'UNIFORM', 2)], '2027-04'), P('2027-03', [{ ...S('1', 950), branch_code: '105' }, S('2', 1900)], [], '2027-04'), P('2027-04', [S('1', 9999)], [], '2027-04')];
+const an = annualReport(yr, '2027-04-05', [4]), at = JSON.stringify(an), yRow = an[1].rows[5].c.map((i) => (i as { n?: number; t?: string }).n ?? (i as { t: string }).t);
+ok(yRow.join() === '1,Staff 1,1,Sample,105,—,3,5700,5700,100,70,6,10,4,2,1.3,2,95.3', 'annual: target and actual added up, scores and items as the average, the last branch', yRow);
+ok(an[1].rows.length === 7 && at.includes('average of 3 finished months, January to March') && at.includes('February had the highest') === false && at.includes('Annual Staff Performance Evaluation Report') && at.includes('Staff of the Year from the top 10') && !/NaN|undefined|Infinity|Previous month/.test(at), 'annual: the running month does not count');
+{ // Evaluate: the ticks
+  const p0 = P('2027-01', [S('1', 1900)], [M('1', 'LEAVE', 1.5), M('1', 'UNIFORM', 2), M('1', 'MISTAKE', 5)]), it = p0.items, tot = (t: Record<string, boolean>) => scoreOf(p0.staff[0], p0, applyTicks(it, p0.minus, t, '1')).parts.slice(1).join();
+  ok(['REPORTS', 'UNIFORM', 'LEAVE', 'COMPLIMENT', 'MISTAKE', 'MISTAKE_LOSS'].map((c) => tickState(it.find((i) => i.code === c)!, p0.minus)).join() === 'true,false,2.5,false,true,false', 'ticks: saved state');
+  ok(tot({}) === '6,5,6.5' && tot({ UNIFORM: true, LEAVE: true, COMPLIMENT: true, MISTAKE: false }) === '10,10,10' && tot({ LEAVE: false, REPORTS: false, MISTAKE_LOSS: true }) === '5,0,4', 'ticks: the score follows', [tot({}), tot({ LEAVE: false, REPORTS: false, MISTAKE_LOSS: true })]);
+}
+const ys = yearScores([...yr].reverse());
+ok(JSON.stringify(ys.map((i) => [i.staff.id, i.byMonth, i.total])) === JSON.stringify([['1', { '2027-04': 394.4, '2027-03': 61, '2027-02': 129, '2027-01': 96 }, 95.3], ['2', { '2027-03': 96, '2027-02': 61 }, 78.5]]), 'annually: every month, the running month shows but is not in the average', ys.map((i) => [i.byMonth, i.total]));
+const as = annualSheet('2027', '', ys.map((i, k) => ({ ...i, rank: k + 1 }))), ar = as.rows[5].c.map((i) => (i as { n?: number; t?: string })?.n ?? (i as { t?: string })?.t ?? i);
+ok(as.widths!.length === 19 && as.rows[3].c.length === 19 && ar.slice(6).join() === '—,61,96,—,—,—,—,—,—,—,—,—,78.5', 'annually: Excel with 12 months and the average', ar);
+const a1 = JSON.stringify(annualReport([P('2027-01', [S('1', 1900)], [], '2027-01')], '2027-01-02'));
+ok(a1.includes('2027, January 2027, not finished: figures up to 2 Jan 2027') && !/NaN|undefined/.test(a1 + JSON.stringify(annualReport([P('2027-01', [])], '2027-02-02'))), 'annual: in January the running month');
+const file = new TextDecoder().decode(buildXlsx(rp));
+ok(file.includes('_xlnm.Print_Titles') && file.includes('<rowBreaks') && !new TextDecoder().decode(buildXlsx([staffEvaluationSheet(feb, feb.staff[0])])).includes('Print_Titles'), 'report: print settings only where asked');
+console.log(bad ? `evaluation: ${bad} FAILED` : 'evaluation: ok');
+if (bad) process.exit(1);

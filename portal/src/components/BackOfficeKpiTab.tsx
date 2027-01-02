@@ -28,6 +28,7 @@ import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../ut
 import { MeasuredChart } from './MeasuredChart';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
+import { rulePtsOn } from '../utils/kpiPoints';
 import { fetchKpiSummary, getCachedKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, kpiGradeForStaff, kpiTargetsOn, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
 
 const normId = (v: string) => String(v || '').trim().toLowerCase();
@@ -234,13 +235,12 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   );
   const visibleTasks = useMemo(() => {
     const s = taskQ.trim().toLowerCase();
-    const numbered = activeTasks.map((t, idx) => ({ t, num: idx + 1, cat: taskCategoryOf(t.code) }));
-    return numbered.filter(({ t, cat }) => {
+    return activeTasks.filter((t) => {
       if (showEnteredOnly && !(qtys[t.code] > 0)) return false;
-      if (taskCat !== 'ALL' && cat !== taskCat) return false;
+      if (taskCat !== 'ALL' && taskCategoryOf(t.code) !== taskCat) return false;
       if (s && !t.name.toLowerCase().includes(s) && !t.code.toLowerCase().includes(s)) return false;
       return true;
-    });
+    }).map((t, idx) => ({ t, num: idx + 1 }));   // (1 Jan 2027) 1, 2, 3… in the list as shown
   }, [activeTasks, taskQ, taskCat, showEnteredOnly, qtys, taskCategoryOf]);
 
   // HO staff: their own last 7 days (tap a day to record for it)
@@ -258,9 +258,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     (kpi?.rules || []).forEach((r) => m.set(r.code, r));
     return myRegion === 'REG' ? kpiRegionalRuleMap(m) : m;          // (5 Dec 2026) a Regional user: the Regional points of shared tasks
   }, [kpi, myRegion]);
-  const taskPts = useCallback((code: string) => {
+  const taskPts = useCallback((code: string, on?: string) => {          // (1 Jan 2027) on = the day of the entry: older days keep their points
     const r = ruleMap.get(code);
-    if (r) return r.active ? r.points : 0;
+    if (r) return r.active ? (on ? rulePtsOn(r, on) : r.points) : 0;
     return tasks.find((t) => t.code === code)?.points || 0;
   }, [ruleMap, tasks]);
   const myKey = normId(me?.staffId || '');
@@ -396,7 +396,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
   // ── daily entry ──
   const formQty = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0), 0), [activeTasks, qtys]);
-  const formPts = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0) * taskPts(t.code), 0), [activeTasks, qtys, taskPts]);
+  const formPts = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0) * taskPts(t.code, day), 0), [activeTasks, qtys, taskPts, day]);
   const alreadyThatDay = useMemo(() => entries.filter((e) => e.staffId === staffId && e.day === day), [entries, staffId, day]);
   const setQty = (code: string, v: number) => setQtys((m) => ({ ...m, [code]: Math.max(0, Math.min(MAX_QTY, Math.round(Number.isFinite(v) ? v : 0))) }));
   const dayOk = !!day && day <= today && day >= addDaysYmd(today, -backDays);
@@ -413,7 +413,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
         await addHoEntry({ staffId, code: t.code, date: day, qty: qtys[t.code], note: trimmedNote }, { silentSync: true });
         done.push(t.code);
         if (selfMode && staffId === me?.staffId) {
-          const add = { day, pts: (qtys[t.code] || 0) * taskPts(t.code), tasks: qtys[t.code] || 0, at: Date.now() };
+          const add = { day, pts: (qtys[t.code] || 0) * taskPts(t.code, day), tasks: qtys[t.code] || 0, at: Date.now() };
           setPendingAdj((l) => [...l, add]);
         }
       } catch (err) {
@@ -443,7 +443,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   }, [entries, range, q, today, me]);
   useEffect(() => { setShown(ROWS_STEP); }, [range, q]);
   const filteredQty = useMemo(() => filtered.reduce((s, e) => s + e.qty, 0), [filtered]);
-  const filteredPts = useMemo(() => filtered.reduce((s, e) => s + e.qty * taskPts(e.code), 0), [filtered, taskPts]);
+  const filteredPts = useMemo(() => filtered.reduce((s, e) => s + e.qty * taskPts(e.code, e.day), 0), [filtered, taskPts]);
 
   const remove = async (e: HoEntry) => {
     if (!window.confirm(`Delete ${e.task} × ${e.qty} of ${e.staffName} (${fmtDay(e.day)})?\n\nIt is removed from KPI Performance.`)) return;
@@ -452,7 +452,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       await deleteHoEntry(e.batch);
       setEntries((list) => list.filter((x) => x.batch !== e.batch));
       emitPortalSync(['audit'], { broadcast: true });   // (12 Dec 2026) Audit Trail shows the delete at once
-      setPendingAdj((list) => [...list, { day: e.day, pts: -e.qty * taskPts(e.code), tasks: -e.qty, at: Date.now() }]);
+      setPendingAdj((list) => [...list, { day: e.day, pts: -e.qty * taskPts(e.code, e.day), tasks: -e.qty, at: Date.now() }]);
       void loadKpi(true, true);                                     // (12 Dec 2026) own change: points calculated now
       triggerToast('Entry deleted. Your points are updated; KPI Performance follows within a minute or two.');
     } catch (x) {
@@ -464,7 +464,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
   const exportCsv = () => {
     downloadCsv(`back-office-kpi-${today}`, ['Date', 'Staff ID', 'Staff', 'Task', 'Qty', 'Points', 'Note', 'Recorded by'],
-      filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code)), e.note, e.recordedBy]));
+      filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code, e.day)), e.note, e.recordedBy]));
   };
 
   // My recorded tasks (Phnom Penh: in the right column; Regional: full width under the entry card, taller list)
@@ -516,7 +516,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   {e.note && <div className={`text-[11px] text-slate-400 truncate ${IS_REGIONAL ? 'max-w-[640px]' : 'max-w-[200px]'}`} title={e.note}>{e.note}</div>}
                 </td>
                 <td className="py-2 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">{e.qty}</td>
-                <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap" data-bo-entry-pts>{num(e.qty * taskPts(e.code))}</td>
+                <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-800 whitespace-nowrap" data-bo-entry-pts>{num(e.qty * taskPts(e.code, e.day))}</td>
                 <td className="py-2 pl-1 text-right">
                   <button type="button" onClick={() => void remove(e)} disabled={delBusy === e.batch || !canDelete(e)} aria-label={`Delete ${e.task} of ${e.staffName}`}
                     title={canDelete(e) ? 'Delete' : `Older than ${backDays} days: locked`}
@@ -766,17 +766,18 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
                   const n = Math.max(1, bars.length);
                   const targetRef = graphMode === 'daily' ? graphDayTarget : monthlyTarget;
-                  const maxPts = Math.max(
-                    ...bars.map((b) => b.pts),
-                    targetRef > 0 ? targetRef * 1.15 : 0,
-                    10
-                  );
-                  // (9 Dec 2026) room above the tallest bar, so its number always sits on top of the bar (never inside it)
-                  const yMax = Math.ceil((maxPts * 1.15) / 5) * 5;
+                  // (1 Jan 2027) round steps: 0, 20, 40, 60, 80, 100 for a daily target up to 100, more steps only for a taller bar
+                  const maxPts = Math.max(...bars.map((b) => b.pts), targetRef, 10);
+                  const mag = Math.pow(10, Math.floor(Math.log10(maxPts / 8)));
+                  const yStep = Math.max(1, ([1, 2, 5, 10].find((m) => m * mag >= maxPts / 8) || 10) * mag);
+                  const yTop = Math.ceil(maxPts / yStep) * yStep;
+                  // the number on a weekend or holiday bar needs room below the day's label
+                  const yMax = bars.some((b) => (b.isWeekend || b.isHoliday) && b.pts > yTop * 0.93) ? yTop + yStep : yTop;
                   const yFor = (v: number) => padT + plotH - (Math.max(0, v) / yMax) * plotH;
                   const slotW = plotW / n;
                   const barW = Math.max(6, Math.min(graphMode === 'daily' ? 16 : 30, slotW * 0.56));
-                  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(yMax * f));
+                  const ticks = Array.from({ length: Math.round(yMax / yStep) + 1 }, (_, i) => i * yStep);
+                  const targetTagY = yFor(targetRef) - 15 < padT ? yFor(targetRef) + 2 : yFor(targetRef) - 15;   // below the line when it is the top one
 
                   // Merge consecutive weekend days into single soft bands
                   const bands: Array<{ start: number; end: number; kind: 'wknd' | 'hol' }> = [];
@@ -877,7 +878,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                             />
                             <rect
                               x={padL + plotW - 64}
-                              y={yFor(targetRef) - 15}
+                              y={targetTagY}
                               width={62}
                               height={14}
                               rx={4}
@@ -887,7 +888,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                             />
                             <text
                               x={padL + plotW - 33}
-                              y={yFor(targetRef) - 5.5}
+                              y={targetTagY + 9.5}
                               textAnchor="middle"
                               fontSize="9"
                               fontWeight="700"
@@ -1025,7 +1026,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                 onClick={() => setShowEnteredOnly((v) => !v)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
                   showEnteredOnly
-                    ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                    ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
                     : 'bg-[#f3f8fc] text-[#1e5b88] border-[#cde0ef] hover:bg-[#e5f1fa]'
                 }`}
               >
@@ -1098,7 +1099,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                     onClick={() => setTaskCat('ALL')}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
                       taskCat === 'ALL'
-                        ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                        ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -1111,7 +1112,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                       onClick={() => setTaskCat(cat)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition ${
                         taskCat === cat
-                          ? 'bg-[#002F4A] text-white border-[#002F4A]'
+                          ? 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
@@ -1148,15 +1149,15 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                       </tr>
                     ) : visibleTasks.map(({ t, num: rowNum }) => {
                       const v = qtys[t.code] || 0;
-                      const unit = taskPts(t.code);
+                      const unit = taskPts(t.code, day);
                       return (
-                        <tr key={t.code} className={v ? 'bg-[#f3f8fc]' : 'hover:bg-slate-50/60'} data-bo-task={t.code}>
+                        <tr key={t.code} className={v ? 'bg-[#f5faf9]' : 'hover:bg-slate-50/60'} data-bo-task={t.code}>
                           <td className="py-1.5 px-3 text-center text-xs font-medium text-slate-400 tabular-nums whitespace-nowrap">{rowNum}</td>
                           <td className="py-1.5 px-2.5 text-[13px] font-medium text-slate-900 leading-snug">{t.name}</td>
                           <td className="py-1.5 px-3 text-right whitespace-nowrap">
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11.5px] font-medium tabular-nums ${
-                                v ? 'bg-[#e3eff8] text-[#1e5b88]' : 'text-slate-600'
+                                v ? 'bg-[#eaf4f2] text-[#1d5c55]' : 'text-slate-600'
                               }`}
                               data-bo-task-pts
                             >
@@ -1208,7 +1209,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   )}
                 </div>
                 <button type="button" onClick={() => void saveDaily()} disabled={!canSave} data-bo-save
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold bg-[#002F4A] text-white hover:bg-[#0F5078] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed">
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold border bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da] hover:bg-[#d5eae6] hover:text-[#144741] hover:border-[#9fd0c7] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}Save daily tasks
                 </button>
               </div>
