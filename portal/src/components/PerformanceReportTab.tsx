@@ -6,6 +6,7 @@
  * Approved / Confirmed, Rejected); an older copy of an edited entry and entries deleted in the app do not.
  * Tabs: By Product · By Branch · By Staff · Booth Events. Compared with the same days of the period before. Excel only.
  */
+import { isViewer, seesAllBranches } from '../utils/access';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PerfSearch } from './PerfSearch';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
@@ -89,13 +90,13 @@ interface Props { role: UserRole; theme?: ThemeMode; triggerToast?: (msg: string
 
 export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', triggerToast }) => {
   const isLight = theme === 'light';
-  const allowed = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const allowed = seesAllBranches(role);
   const [periodId, setPeriodId] = useState<PeriodId>(perfView.periodId);
   const [custom, setCustom] = useState(() => perfView.custom || { from: todayPP(), to: todayPP() });
   const [branch, setBranch] = useState(perfView.branch);
   const [zoneLead, setZoneLead] = useState(perfView.zoneLead);
   const [staff, setStaff] = useState(perfView.staff);
-  const [tab, setTab] = useState<TabId>(perfView.tab);
+  const [tab, setTab] = useState<TabId>(isViewer(role) && perfView.tab === 'eval' ? 'product' : perfView.tab);
   const [chartView, setChartView] = useState(perfView.chart);
   const [first] = useState(() => {
     const p = makePeriod(perfView.periodId, perfView.custom || { from: todayPP(), to: todayPP() });
@@ -458,7 +459,7 @@ export const PerformanceReportTab: React.FC<Props> = ({ role, theme = 'light', t
       {/* Tabs */}
       <div className={`${card} rounded-2xl overflow-hidden`}>
         <div className={`${cardHeader} px-3 pt-3 flex flex-wrap gap-1 border-b ${isLight ? 'border-slate-200' : 'border-white/10'}`} role="tablist">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.id !== 'eval' || !isViewer(role)).map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-t-lg border-b-2 -mb-px cursor-pointer ${tab === t.id
                 ? `border-[#3f9a8a] dark:border-[#5cc8ff] ${navy}` : `border-transparent ${muted} hover:text-current`}`}>

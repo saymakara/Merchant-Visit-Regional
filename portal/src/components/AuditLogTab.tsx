@@ -43,7 +43,7 @@ interface AuditLogTabProps {
   loadServerLogs?: (limit?: number, offset?: number) => Promise<ServerAuditEntry[] | null>;
 }
 
-type ActorRole = 'SUPER_ADMIN' | 'ADMIN' | 'BRANCH' | 'OTHER' | 'NOT_RECORDED';
+type ActorRole = 'SUPER_ADMIN' | 'ADMIN' | 'VIEWER' | 'BRANCH' | 'OTHER' | 'NOT_RECORDED';
 
 interface AuditRow {
   key: string;
@@ -62,7 +62,7 @@ interface AuditRow {
 const normaliseRole = (r: string | null | undefined): ActorRole => {
   const v = String(r || '').trim().toUpperCase();
   if (!v) return 'NOT_RECORDED';
-  if (v === 'SUPER_ADMIN' || v === 'ADMIN' || v === 'BRANCH') return v;
+  if (v === 'SUPER_ADMIN' || v === 'ADMIN' || v === 'VIEWER' || v === 'BRANCH') return v;
   return 'OTHER';
 };
 
@@ -252,7 +252,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
   }, [serverMode, filteredRows, currentPage, pageSize]);
 
   const roleText = (r: ActorRole) =>
-    r === 'SUPER_ADMIN' ? 'Super Admin' : r === 'ADMIN' ? 'Admin HQ' : r === 'BRANCH' ? 'Branch Staff' : r === 'OTHER' ? 'Other' : 'Not recorded';
+    r === 'SUPER_ADMIN' ? 'Super Admin' : r === 'ADMIN' ? 'Admin HQ' : r === 'VIEWER' ? 'Viewer' : r === 'BRANCH' ? 'Branch Staff' : r === 'OTHER' ? 'Other' : 'Not recorded';
 
   const handleExportCsv = () => {
     const headers = serverMode
@@ -431,6 +431,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
               <option value="ALL">{serverMode ? 'All Roles (Staff & Admin)' : 'Roles not recorded'}</option>
               <option value="SUPER_ADMIN">Super Admin</option>
               <option value="ADMIN">Admin HQ</option>
+              <option value="VIEWER">Viewer</option>
               <option value="BRANCH">Branch Staff</option>
               <option value="NOT_RECORDED">Role not recorded</option>
             </select>

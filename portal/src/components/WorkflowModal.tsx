@@ -1,3 +1,4 @@
+import { isViewer } from '../utils/access';
 import React, { useState, useEffect, useMemo } from 'react';
 import type { User as AppUser } from '../types';
 import {
@@ -227,6 +228,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
 }) => {
   const isLight = theme === 'light';
   const isAdminLike = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const viewOnly = isViewer(role);   // (26 Dec 2026) opens the unit to read it: nothing can be filled in or saved
   // (22 Oct 2026) once a unit is installed, only Admin HQ can change the merchant's details (branch staff add them while installing)
   const merchantLocked = !isAdminLike;
   const showFullPhone = canSeeFullContact(role);
@@ -702,6 +704,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
   );
 
   const canReturnToHq =
+    !viewOnly &&
     device.stage !== 'HQ_STOCK' &&
     (role === 'SUPER_ADMIN' || canMove(device.stage, 'HQ_STOCK')) &&
     (isAdminLike ? !!onReturnToAdminStock : !!onRequestReturnToAdminStock);
@@ -732,7 +735,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
         onClose={onClose}
         zClass="z-50"
         isLight={isLight}
-        ariaLabel={`Manage ${device.type} ${device.serial}`}
+        ariaLabel={`${viewOnly ? 'View' : 'Manage'} ${device.type} ${device.serial}`}
       >
         {/* 1. SIM-CARD STYLE HEADER BAR */}
         <div className={SIM_HEADER_CLS}>
@@ -860,7 +863,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
         </div>
 
         {/* 2. SUBHEADER STEPPER & QUICK LIFECYCLE PILLS */}
-        <div className={SIM_SUBHEADER_CLS}>
+        <div className={SIM_SUBHEADER_CLS} hidden={viewOnly}>
           <div className="flex items-center gap-1.5 text-xs">
             <button
               type="button"
@@ -890,8 +893,9 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
           {modalStep === 'EDIT' ? (
             <>
               {/* Form Body */}
-              <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <form onSubmit={(e) => { if (viewOnly) { e.preventDefault(); return; } handleSubmit(e); }} className="flex-1 flex flex-col min-h-0 overflow-hidden">
                 <div className={SIM_BODY_CLS}>
+                <fieldset disabled={viewOnly} className="contents">
             {/* Sections 1 & 2: Lifecycle Custody & Field Staff */}
             <div className="flex flex-col gap-3.5">
               {/* Section 1: Clickable SIM-Style Hardware Step Card */}
@@ -1215,7 +1219,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                                   : 'Healthy'} (Exp {previewBatteryInfo.dueDate})
                             </span>
                           </div>
-                          {onChangeBattery && (
+                          {onChangeBattery && !viewOnly && (
                             <button
                               type="button"
                               onClick={() => onChangeBattery(device)}
@@ -1246,7 +1250,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                           >
                             Edit Details
                           </button>
-                          {onChangeBattery && (
+                          {onChangeBattery && !viewOnly && (
                             <button
                               type="button"
                               onClick={() => onChangeBattery(device)}
@@ -1589,7 +1593,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                           ? 'Due Soon (<3M Left)'
                           : 'Active / Healthy'}
                       </span>
-                      {onChangeBattery && device && (
+                      {onChangeBattery && !viewOnly && device && (
                         <button
                           type="button"
                           onClick={() => onChangeBattery(device)}
@@ -1676,6 +1680,7 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
               </div>
             </div>
 
+            </fieldset>
             </div>
 
             {/* SIM-Style Pinned Action Footer Bar */}
@@ -1743,11 +1748,12 @@ const WorkflowDrawerContent: React.FC<WorkflowDrawerContentProps> = ({
                   onClick={onClose}
                   className={`${SIM_BTN_CANCEL_CLS} !px-3 !py-1.5 active:scale-[0.985] whitespace-nowrap`}
                 >
-                  Cancel
+                  {viewOnly ? 'Close' : 'Cancel'}
                 </button>
               </div>
               <button
                 type="submit"
+                hidden={viewOnly}
                 className={`${SIM_BTN_PRIMARY_CLS} !px-4 !py-1.5 ml-auto whitespace-nowrap`}
               >
                 <span>Review Changes</span>

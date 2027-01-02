@@ -1,3 +1,4 @@
+import { isViewer, seesAllBranches } from '../utils/access';
 import { ClearFiltersButton } from './ClearFiltersButton';
 import { MerchantKitCard } from './MerchantKitCard';
 import React, { useState, useMemo, useEffect, useDeferredValue } from 'react';
@@ -326,7 +327,7 @@ export const MerchantsCrmTab: React.FC<MerchantsCrmTabProps> = ({
         !d.archived &&
         (BINDABLE_STAGES as readonly string[]).includes(d.stage) &&
         !(d.mid || '').trim() &&
-        (role === 'SUPER_ADMIN' || role === 'ADMIN' || d.branchId === activeBranchId)
+        (seesAllBranches(role) || d.branchId === activeBranchId)
     );
   }, [allDevices, role, activeBranchId]);
 
@@ -1414,7 +1415,7 @@ return (
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {role !== 'BRANCH' && (
+                    {role !== 'BRANCH' && !isViewer(role) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1429,7 +1430,7 @@ return (
                         <span>Bind Unit</span>
                       </button>
                     )}
-                    {onTerminateMerchant && (
+                    {onTerminateMerchant && !isViewer(role) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1506,7 +1507,7 @@ return (
                     <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Assigned Hardware ({selectedMerchantProfile.devices.length})
                     </h4>
-                    {onReplaceMerchantDevice && selectedMerchantProfile.devices.length > 0 && (
+                    {onReplaceMerchantDevice && !isViewer(role) && selectedMerchantProfile.devices.length > 0 && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1739,7 +1740,7 @@ return (
                             }}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] transition shrink-0 cursor-pointer shadow-2xs whitespace-nowrap"
                           >
-                            Update Lifecycle
+                            {isViewer(role) ? 'View unit' : 'Update Lifecycle'}
                           </button>
                         </div>
                       );
