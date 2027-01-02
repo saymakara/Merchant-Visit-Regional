@@ -5,7 +5,7 @@ const GROUPS: Record<string, string[]> = {
   'Return & Termination': ['POS_RETURN', 'SB_RETURN', 'MV_RETURN_TERMINATE_QR'],
   Configuration: ['POS_OP_CONFIG', 'SB_OP_CONFIG', 'MV_ADD_DUAL_CCY'],
   Training: ['POS_OP_TRAIN', 'SB_OP_TRAIN'],
-  Inspection: ['POS_OP_INSPECT', 'POS_OP_INSPECT_ALL', 'SB_OP_INSPECT', 'SB_OP_INSPECT_ALL', 'MV_PAYWAY_INSPECTION', 'MV_QR_API_INSPECTION'],
+  Inspection: ['POS_OP_INSPECT', 'POS_OP_INSPECT_ALL', 'SB_OP_INSPECT', 'SB_OP_INSPECT_ALL', 'MV_PAYWAY_INSPECTION', 'MV_QR_API_INSPECTION', 'MV_KHQR_INSPECTION'],
   'Maintenance & Support': ['POS_MAINT', 'POS_BATTERY', 'POS_INACTIVE', 'POS_INACTIVE_ALL', 'MV_POS_OFFLINE_COUNT', 'SB_MAINT', 'SB_MAINTENANCE', 'SB_MAINTENANCE_ALL'],   // and every other POS_OP_ / SB_OP_ request type
   'QR Printing': ['KHQR_PRINT_LAMINATE', 'KHQR_MATERIAL'],
   'Distance Bonus': ['POS_FAR_BONUS', 'SB_FAR_BONUS', 'KHQR_FAR_BONUS'],
@@ -152,6 +152,7 @@ const SHORT_RULE_DESC: Record<string, string> = {
   MV_STANDBY_VIP_FULL_DAY: 'Standby VIP (full day)',
   MV_STANDBY_VIP_HALF_DAY: 'Standby VIP (half day)',
   MV_QR_API_INSPECTION: 'QR API inspection (app)',
+  MV_KHQR_INSPECTION: 'KHQR inspection (app)',
   MV_GIANT_QR_INSTALLATION: 'Giant QR installation (app)',
   MV_KYC: 'KYC done at a KHQR installation (app)',
   MV_REFERRAL_LOAN: 'Loan referral sent to branch (app)',
