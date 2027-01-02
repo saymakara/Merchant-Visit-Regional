@@ -3051,10 +3051,13 @@ export interface QrQuery {
   search?: string;
   /** Regional: only records this far (km) or more from their branch (20261223_10) */
   minKm?: number;
+  /** only merchants whose KYC was done with this KHQR entry (database field qr_installations.has_kyc) */
+  kyc?: boolean;
 }
 
 function applyQrFilters(q: any, p: QrQuery) {
   let query = q;
+  if (p.kyc) query = query.eq('has_kyc', true);
   if (p.minKm) query = query.gte('branch_km', p.minKm);
   if (p.from) query = query.gte('submitted_at', p.from);
   if (p.to) query = query.lt('submitted_at', p.to);
