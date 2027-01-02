@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Loader2, MapPin, Save, Info, Plus, Trash2, ChevronDown } from 'lucide-react';
+import { Loader2, MapPin, Save, Plus, Trash2, ChevronDown } from 'lucide-react';
 import { ToggleSwitch } from './ToggleSwitch';
 import { REVIEW_SELECT_CLS } from './ClearFiltersButton';
 import {
@@ -80,8 +80,6 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
   const td = 'px-3 py-2.5 text-center tabular-nums whitespace-nowrap';
   const box = 'inline-flex items-center rounded-lg border bg-white overflow-hidden focus-within:border-[#155484] focus-within:ring-2 focus-within:ring-[#155484]/15';
   const field = 'w-[74px] px-2 py-1.5 text-center text-[13px] font-semibold text-slate-900 bg-transparent outline-none';
-  const sample = rows.find((r) => r.active) || rows[0];
-  const sKm = sample && typedNumber(sample.km, 500), sPts = sample && typedNumber(sample.pts, 100);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden" aria-label="Distance bonus" data-distance-bonus>
@@ -114,12 +112,12 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
         </div>
       </div>
       {!saved ? (
-        <p className={`px-5 py-3.5 text-xs text-slate-500 ${error ? '' : 'min-h-[290px]'}`}>{error || 'Loading…'}</p>
+        <p className={`px-5 py-3.5 text-xs text-slate-500 ${error ? '' : 'min-h-[215px]'}`}>{error || 'Loading…'}</p>
       ) : (
         <div className="p-5 text-xs flex flex-col gap-4">
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[860px]">
-              <thead><tr>{['No.', 'Items', 'KPI Point', 'On', 'Distance from branch', 'Bonus points', 'Total', 'Would qualify*', 'Extra points*', 'Delete'].map((h) => <th key={h} className={`${th} ${h === 'Items' ? '!text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
+              <thead><tr>{['No.', 'Items', 'KPI Point', 'On', 'Distance from branch', 'Bonus points', 'Total', 'Would qualify', 'Extra points', 'Delete'].map((h) => <th key={h} title={h === 'Would qualify' || h === 'Extra points' ? 'Records of the last 30 days' : undefined} className={`${th} ${h === 'Items' ? '!text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => {
                   const km = typedNumber(r.km, 500), pts = typedNumber(r.pts, 100);
@@ -170,20 +168,7 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
             </label>
             <span className="text-slate-500">Records before this date keep their normal points. A change is applied to every record from this date.</span>
           </div>
-          {problem
-            ? <p className="text-amber-700" role="alert" data-problem>{problem}</p>
-            : sample && sKm && sPts && (
-              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-slate-700">
-                Example: {sample.name}, {trim(sKm + 3)} km from the branch gives {sample.base ?? 0} + {trim(sPts)} = <b>{trim((sample.base || 0) + sPts)} points</b>.
-              </p>
-            )}
-          <p className="flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
-            <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden />
-            <span>
-              One rule per item. Distance is by road from the branch to the merchant (straight line until Google has answered, usually within an hour). A branch without a location gives normal points (see Branch Codes).
-              <br />* Records of the last 30 days, counted per whole kilometre.{saved.rules[0]?.updated_by ? ` Updated by ${saved.rules[0].updated_by}.` : ''}
-            </span>
-          </p>
+          {problem && <p className="text-amber-700" role="alert" data-problem>{problem}</p>}
         </div>
       )}
     </section>
