@@ -1,9 +1,9 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Loader2, MapPin, Save, Info, Plus, Trash2, ChevronDown } from 'lucide-react';
 import { ToggleSwitch } from './ToggleSwitch';
 import { REVIEW_SELECT_CLS } from './ClearFiltersButton';
 import {
-  fetchDistanceSettings, saveDistanceSettings,
+  fetchDistanceCounts, fetchDistanceSettings, saveDistanceSettings,
   type DistanceSettings,
 } from '../services/branchDistanceService';
 import { matrixCategory } from '../utils/kpiGroups';
@@ -29,13 +29,24 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
   const [start, setStart] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** records of the last 30 days per item; null = could not be counted. They come after the rules, as counting takes longer. */
+  const [counts, setCounts] = useState<Record<string, Record<string, number> | null>>({});
+  const asked = useRef(new Set<string>());
 
-  const apply = (s: DistanceSettings) => { setSaved(s); setRows(rowsOf(s)); setStart((p) => s.rules[0]?.start_on || p); };
+  const apply = (s: DistanceSettings) => { Object.keys(s.last30).forEach((c) => asked.current.add(c)); setCounts((p) => ({ ...p, ...s.last30 })); setSaved(s); setRows(rowsOf(s)); setStart((p) => s.rules[0]?.start_on || p); };
   useEffect(() => {
     let live = true;
     fetchDistanceSettings().then((s) => { if (live) apply(s); }, (e) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
     return () => { live = false; };
   }, []);
+  const ids = rows.map((r) => r.id).join('|');
+  useEffect(() => {
+    const need = ids.split('|').filter((c) => c && !asked.current.has(c));
+    if (!need.length) return;
+    need.forEach((c) => asked.current.add(c));
+    const put = (f: (c: string) => Record<string, number> | null) => setCounts((p) => ({ ...p, ...Object.fromEntries(need.map((c) => [c, f(c)])) }));
+    fetchDistanceCounts(need).then((h) => put((c) => h[c] || {}), () => put(() => null));
+  }, [ids]);
 
   const bad = rows.find((r) => typedNumber(r.km, 500) === null || typedNumber(r.pts, 100) === null);
   const problem = !saved ? '' : bad
@@ -65,7 +76,7 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
     }
   };
 
-  const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap text-center';
+  const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap';
   const td = 'px-3 py-2.5 text-center tabular-nums whitespace-nowrap';
   const box = 'inline-flex items-center rounded-lg border bg-white overflow-hidden focus-within:border-[#155484] focus-within:ring-2 focus-within:ring-[#155484]/15';
   const field = 'w-[74px] px-2 py-1.5 text-center text-[13px] font-semibold text-slate-900 bg-transparent outline-none';
@@ -103,21 +114,23 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
         </div>
       </div>
       {!saved ? (
-        <p className="px-5 py-3.5 text-xs text-slate-500">{error || 'Loading…'}</p>
+        <p className={`px-5 py-3.5 text-xs text-slate-500 ${error ? '' : 'min-h-[290px]'}`}>{error || 'Loading…'}</p>
       ) : (
         <div className="p-5 text-xs flex flex-col gap-4">
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[860px]">
-              <thead><tr>{['No.', 'Item', 'On', 'Distance from branch', 'Normal points', 'Bonus points', 'Total', 'Would qualify*', 'Extra points*', 'Delete'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <thead><tr>{['No.', 'Items', 'KPI Point', 'On', 'Distance from branch', 'Bonus points', 'Total', 'Would qualify*', 'Extra points*', 'Delete'].map((h) => <th key={h} className={`${th} ${h === 'Items' ? '!text-left' : 'text-center'}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => {
                   const km = typedNumber(r.km, 500), pts = typedNumber(r.pts, 100);
-                  const n = km === null ? null : countFrom(saved.last30[r.id], km);
+                  const hist = counts[r.id], n = km === null || !hist ? null : countFrom(hist, km);
+                  const wait = hist === undefined ? <span className="text-slate-400" title="Counting">…</span> : '—';
                   const dim = r.active ? '' : 'opacity-50';
                   return (
                     <tr key={r.id} className="border-t border-slate-100" data-distance-row={r.id}>
                       <td className={`${td} text-slate-500`}>{i + 1}</td>
-                      <td className={`${td} font-semibold text-slate-900`}>{r.name}{!r.code && <span className="block text-[11px] font-normal text-slate-500">New, not saved yet</span>}</td>
+                      <td className={`${td} !text-left font-semibold text-slate-900`}>{r.name}{!r.code && <span className="block text-[11px] font-normal text-slate-500">New, not saved yet</span>}</td>
+                      <td className={`${td} ${dim}`}>{r.base ?? '—'}</td>
                       <td className={td}><ToggleSwitch checked={r.active} onChange={(v) => set(r.id, { active: v })} label={`${r.name} distance bonus`} /></td>
                       <td className={`${td} ${dim}`}>
                         <span className={`${box} ${km === null ? 'border-amber-500' : 'border-slate-300'}`}>
@@ -125,7 +138,6 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
                           <span className="pr-2.5 text-slate-500">km or more</span>
                         </span>
                       </td>
-                      <td className={`${td} ${dim}`}>{r.base ?? '—'}</td>
                       <td className={`${td} ${dim}`}>
                         <span className={`${box} ${pts === null ? 'border-amber-500' : 'border-slate-300'}`}>
                           <span className="pl-2.5 text-slate-500">+</span>
@@ -133,8 +145,8 @@ export const DistanceBonusCard = memo(function DistanceBonusCard({ toast }: { to
                         </span>
                       </td>
                       <td className={`${td} ${dim} font-semibold text-slate-900`}>{pts === null ? '—' : trim((r.base || 0) + pts)}</td>
-                      <td className={`${td} ${dim}`} data-qualify>{n === null ? '—' : n.toLocaleString()}</td>
-                      <td className={`${td} ${dim}`}>{n === null || pts === null ? '—' : (Math.round(n * pts * 100) / 100).toLocaleString()}</td>
+                      <td className={`${td} ${dim}`} data-qualify>{n === null ? wait : n.toLocaleString()}</td>
+                      <td className={`${td} ${dim}`}>{n === null || pts === null ? wait : (Math.round(n * pts * 100) / 100).toLocaleString()}</td>
                       <td className={td}>
                         <button type="button" disabled={busy} onClick={() => setRows((p) => p.filter((x) => x.id !== r.id))} aria-label={`Delete the ${r.name} rule`} title="Delete this rule" data-distance-delete
                           className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" aria-hidden /></button>

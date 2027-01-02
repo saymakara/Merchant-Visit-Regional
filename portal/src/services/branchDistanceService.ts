@@ -42,11 +42,13 @@ export interface DistanceSettings {
   /** records of the last 30 days by sub-category and whole kilometre ("none": no branch or merchant location) */
   last30: Record<string, Record<string, number>>;
 }
+/** (2 Jan 2027, SQL 25) the rules only: the counts of the last 30 days follow with fetchDistanceCounts. Before SQL 25: everything at once. */
 export async function fetchDistanceSettings(): Promise<DistanceSettings> {
-  const s = await call<DistanceSettings>('kpi_distance_get');
+  const s = await call<DistanceSettings>('kpi_distance_rules_get').catch((e) => { if (e instanceof Error && e.message === NOT_READY) return call<DistanceSettings>('kpi_distance_get'); throw e; });
   if (!Array.isArray(s?.options)) throw new Error('The database part is not installed yet. Please run 20261223_11_distance_bonus_rules.sql in Supabase.');
   return s;
 }
+export const fetchDistanceCounts = (codes: string[]): Promise<DistanceSettings['last30']> => call('kpi_distance_counts', { p: { codes } });
 export async function saveDistanceSettings(startOn: string, rules: { code: string | null; base_code: string; active: boolean; min_km: string; points: string }[], deleted: string[]): Promise<DistanceSettings> {
   const r = await call<DistanceSettings>('kpi_distance_save', { p: { start_on: startOn, rules, deleted } });
   clearKpiSummaryCache();
