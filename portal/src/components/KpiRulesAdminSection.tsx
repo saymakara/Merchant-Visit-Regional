@@ -832,7 +832,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       {/* ───────────── 1. Booth Event, Standby VIP & Per-Submission Rules ───────────── */}
       {isAdmin && <KycSwitchCard toast={toast} />}
       {isAdmin && <KpiEventSettingsCard toast={toast} />}
-      {isAdmin && <DistanceBonusCard toast={toast} />}
 
       {/* ───────────── 2. KPI Target Points, Work Days & Holiday Settings ───────────── */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden" aria-label="KPI Target Points, Work Days and Holiday Settings">
@@ -1133,6 +1132,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           )}
           </div>
       </section>
+
+      {isAdmin && <DistanceBonusCard toast={toast} />}
 
       {/* ───────────── 4. KPI Point Matrix ───────────── */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden" aria-label="KPI Point Matrix">
