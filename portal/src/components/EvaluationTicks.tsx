@@ -58,7 +58,7 @@ export function EvaluationTicks({ page, staff, head, start, end, reload, toast }
     <>
       <div className="@container overflow-x-auto">
         <table className="w-full md:min-w-[1180px] @min-[1560px]:table-fixed md:[&_:is(td,th)]:!px-1 md:[&_:is(td,th):nth-child(2)]:!pl-3 text-left">
-          <thead><tr><th className={`${th} text-center md:w-10 @min-[1560px]:w-14`}>No.</th><SortTh k="name" {...head} className={`${th} ${side} bg-[#175687] md:w-[150px] @min-[1560px]:w-[190px] @min-[1850px]:w-[220px]`}>Staff Name</SortTh><SortTh k="id" {...head} align="center" className={`${th} text-center md:w-[56px] @min-[1560px]:w-[74px]`}>Staff ID</SortTh><SortTh k="branch" {...head} className={`${th} md:w-[130px] @min-[1560px]:w-[176px] @min-[1850px]:w-[220px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:w-[60px] @min-[1560px]:w-[66px]`}>Branch Code</SortTh>
+          <thead><tr><th className={`${th} text-center md:w-10 @min-[1560px]:w-14`}>No.</th><SortTh k="name" {...head} className={`${th} ${side} bg-[#175687] md:w-[150px] @min-[1560px]:w-[190px] @min-[1850px]:w-[220px]`}>Staff Name</SortTh><SortTh k="id" {...head} align="center" className={`${th} text-center md:w-[56px] @min-[1560px]:w-[74px]`}>Staff ID</SortTh><SortTh k="branch" {...head} className={`${th} md:w-[130px] @min-[1560px]:w-[176px] @min-[1850px]:w-[220px]`}>Branch Name</SortTh><SortTh k="code" {...head} align="center" className={`${th} text-center md:w-[60px] @min-[1560px]:w-[66px]`}>Branch Code</SortTh><SortTh k="grade" {...head} align="center" className={`${th} text-center md:w-[46px] @min-[1560px]:w-[58px]`}>Grade</SortTh>
             {items.map((i) => <th key={i.code} title={`${EVAL_PARTS[i.part - 1].title}: ${i.text}`} className={`${th} text-center`}>{SHORT[i.code] || i.text} <span className="font-normal opacity-80">({i.weight < 0 ? `−${-i.weight}` : i.weight})</span></th>)}
             <SortTh k="score" {...head} align="center" className={`${th} text-center md:!pr-4 md:w-[68px] @min-[1560px]:w-[84px]`}>Score (30)</SortTh></tr></thead>
           <tbody>
@@ -67,7 +67,7 @@ export function EvaluationTicks({ page, staff, head, start, end, reload, toast }
               return (
                 <tr key={s.id} className="group border-t border-slate-100 hover:bg-slate-50">
                   <td className={`${td} text-center tabular-nums text-slate-500`}>{start + at + 1}</td><td className={`${td} font-medium text-slate-900 ${side} bg-white group-hover:bg-slate-50`}>{s.name}{self && <span className="block text-xs font-normal text-slate-500">Your own score</span>}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{s.id}</td>
-                  <td className={`${td} text-slate-700`}>{s.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.branch_code) || '—'}</td>
+                  <td className={`${td} text-slate-700`}>{s.branch}</td><td className={`${td} text-center tabular-nums text-slate-700`}>{branchCode(s.branch_code) || '—'}</td><td className={`${td} text-center text-slate-700`} data-eval-grade>{s.grade || '—'}</td>
                   {items.map((i, n) => {
                     const v = now(s.id, i), changed = i.code !== 'NO_MISTAKE' && ticks[s.id]?.[i.code] !== undefined && ticks[s.id][i.code] !== saved(s.id, i);
                     const why = (own.get(s.id) || []).filter((m) => m.item === i.code).map((m) => `${m.reason} (${m.by})`).concat(leaveHint(i.code, page.leave.filter((l) => l.staff_id === s.id)) || []).join('\n');
@@ -84,7 +84,7 @@ export function EvaluationTicks({ page, staff, head, start, end, reload, toast }
                 </tr>
               );
             })}
-            {!staff.length && <tr><td colSpan={items.length + 6} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
+            {!staff.length && <tr><td colSpan={items.length + 7} className={`${td} py-8 text-center text-slate-500`}>No staff found.</td></tr>}
           </tbody>
         </table>
       </div>
