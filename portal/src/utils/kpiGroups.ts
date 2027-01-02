@@ -18,7 +18,6 @@ const GROUPS: Record<string, string[]> = {
   'Merchant Support': [],
   'Remote Call': ['MV_KHQR_FOLLOW_UP_CALL', 'MV_KHQR_CALL_NOT_SUCCESS'],
   'Booth & Standby': ['MV_BOOTH_EVENT_FULL_DAY', 'MV_BOOTH_EVENT_HALF_DAY', 'MV_STANDBY_VIP_FULL_DAY', 'MV_STANDBY_VIP_HALF_DAY'],
-  'Zone Monitoring': ['TL_BRANCHES'],
   'Profile Update': [],
   Reporting: [],
   'Staff Records': [],
@@ -27,7 +26,7 @@ const GROUPS: Record<string, string[]> = {
 };
 const ORDER = Object.keys(GROUPS);
 const BY_CODE = new Map(ORDER.flatMap((g) => GROUPS[g].map((c) => [c, g] as const)));
-const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Booth', 'Standby', 'Zone-Lead', 'Other', 'Back Office'];
+const CATEGORY_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Booth', 'Standby', 'Other', 'Back Office'];
 
 /** (1 Jan 2027) Categories of the official KPI list. Only names for the KPI Point Matrix: the stored category stays, as the KPI totals are built on it. */
 const MATRIX_CATEGORY: Record<string, string[]> = {
@@ -39,7 +38,7 @@ const MATRIX_CATEGORY: Record<string, string[]> = {
 const MATRIX_BY_CODE = new Map(Object.entries(MATRIX_CATEGORY).flatMap(([cat, codes]) => codes.map((c) => [c, cat] as const)));
 
 export const matrixCategory = (r: { code: string; category: string }): string =>
-  /^MV_HO_/.test(r.code) ? 'Back Office' : /^TL_/.test(r.code) ? 'Zone-Lead' : MATRIX_BY_CODE.get(r.code) || r.category;
+  /^MV_HO_/.test(r.code) ? 'Back Office' : MATRIX_BY_CODE.get(r.code) || r.category;
 
 const catRank = (r: { code: string; category: string }): number => {
   const i = CATEGORY_ORDER.indexOf(matrixCategory(r));
@@ -49,17 +48,15 @@ const catRank = (r: { code: string; category: string }): number => {
 /** (1 Jan 2027) Back Office tasks stored as "Other" with a name of their own in the matrix; the rest of them show "Other". */
 const GENERAL_LABEL: Record<string, string> = {
   MV_HO_TRACKING_MANAGING_ALL_BOOTH_EVENT: 'Booth',
-  MV_HO_BOOK_ITSM_CREATE_USER_MODIFY_CREAT: 'System Request',
-  // (2 Jan 2027) the same two tasks under their Regional code
+  // (2 Jan 2027) the same task under its Regional code
   MV_HO_REG_TRACKING_MANAGING_ALL_BOOTH_EV: 'Booth',
-  MV_HO_REG_BOOK_ITSM_CREATE_USER_MODIFY_C: 'System Request',
 };
-/** The name shown for a Back Office task: its product, else Booth, System Request or Other. */
+/** The name shown for a Back Office task: its product, else Booth or Other. */
 export const backOfficeLabel = (r: { code: string; category: string }): string =>
   r.category === 'Other' ? GENERAL_LABEL[r.code] || 'Other' : r.category;
 
 /** (1 Jan 2027) Back Office tasks are listed by that name. */
-const BACK_OFFICE_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Booth', 'System Request', 'Other'];
+const BACK_OFFICE_ORDER = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Booth', 'Other'];
 const productRank = (r: { code: string; category: string }): number =>
   /^MV_HO_/.test(r.code) ? BACK_OFFICE_ORDER.indexOf(backOfficeLabel(r)) : 0;
 
@@ -90,7 +87,7 @@ const rank = (group: string): number => {
 
 type SortableRule = GroupedRule & { category: string; sortOrder: number };
 
-/** Matrix order: field categories first, Team-Lead next, Back Office tasks at the bottom by default. */
+/** Matrix order: field categories first, Back Office tasks at the bottom by default. */
 export function compareKpiRules(a: SortableRule, b: SortableRule): number {
   const ga = kpiSubCategory(a), gb = kpiSubCategory(b);
   return (catRank(a) - catRank(b))
@@ -160,7 +157,6 @@ const SHORT_RULE_DESC: Record<string, string> = {
   MV_REFERRAL_LOAN: 'Loan referral sent to branch (app)',
   MV_KHQR_FOLLOW_UP_CALL: 'Call or recall answered (app)',
   MV_KHQR_CALL_NOT_SUCCESS: 'Call not answered: counted, no points',
-  TL_BRANCHES: 'Daily Zone-Lead check-in',
 };
 
 /** The matrix shows a fixed text for this task, whatever its description says. */

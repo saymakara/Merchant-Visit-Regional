@@ -302,7 +302,7 @@ export const MvStaffSection: React.FC<{
           : gradeName(ownGrade);
       const tl = teamLeadOf(s.staffId);
       const tlLabel = tl ? `${tl.branchIds.join(', ')}${tl.memberIds.length ? ` (+${tl.memberIds.length} staff)` : ''}${tl.active ? '' : ' [Off]'}` : '';
-      const access = [s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : '', s.branchReport ? 'Branch report' : ''].filter(Boolean).join(' · ') || 'Staff';
+      const access = [s.manager ? 'Management' : '', s.branchReport ? 'Branch report' : ''].filter(Boolean).join(' · ') || 'Staff';
       const portal = portalEmpIds.has(s.staffId.toLowerCase()) ? 'Yes' : 'No';
       const status = !s.inSheet ? 'Removed' : s.active ? 'Active' : 'Inactive';
       return [
@@ -638,7 +638,7 @@ export const MvStaffSection: React.FC<{
                 </td>
                 <td className="px-3 py-2 text-[11.5px] text-slate-600">
                   <span className="inline-flex flex-wrap items-center gap-1.5">
-                    <span>{[s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff'}</span>
+                    <span>{s.manager ? 'Management' : 'Staff'}</span>
                     {s.branchReport && (
                       <span title="Can export the Performance Report of the whole branch in the Merchant Visit app" data-mv-branch-report={s.staffId}
                         className="px-1.5 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 text-[10.5px] font-semibold whitespace-nowrap">

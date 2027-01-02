@@ -22,7 +22,6 @@ import {
   AlertTriangle,
   X,
   RefreshCw,
-  UserCheck,
   FileSpreadsheet,
   Pencil,
   Search,
@@ -71,8 +70,6 @@ const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string;
   Other: { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Layers },
 };
 
-/** (26 Dec 2026) Zone-Lead tasks are stored as category Other and shown under their own name. */
-const TEAM_LEAD_STYLE = { hex: '#2f7f86', badge: 'bg-[#2f7f86]/10 text-[#2f7f86] border-[#2f7f86]/20', bar: 'bg-[#2f7f86]', dot: 'bg-[#2f7f86]', Icon: UserCheck };
 const ruleLabel = matrixCategory;
 /** A Back Office task added here belongs to the Regional staff (MV_HO_REG_...). */
 const hoTaskCode = (name: string) => hoCode(name, 'REG');
@@ -80,19 +77,17 @@ const hoTaskCode = (name: string) => hoCode(name, 'REG');
 const withPoints = (r: KpiPointRule): KpiPointRule =>
   !isHoTaskCode(r.code) && typeof r.pointsRegional === 'number' && r.pointsRegional !== r.points ? { ...r, points: r.pointsRegional } : r;
 const bothPoints = (code: string, points: number) => (isHoTaskCode(code) ? { points } : { points, pointsRegional: points });
-/** The category shown in the matrix: a Back Office task shows its product, or Booth / System Request / Other when it has none. */
+/** The category shown in the matrix: a Back Office task shows its product, or Booth / Other when it has none. */
 const shownCategory = (r: KpiPointRule): string => (!isHoTaskCode(r.code) ? ruleLabel(r) : backOfficeLabel(r));
 /** (1 Jan 2027) Styles of the categories that are names of the matrix only. */
 const MATRIX_STYLES: Record<string, { badge: string; Icon: React.ElementType }> = {
   ...CAT_COLORS,
   'Back Office': CAT_COLORS.Other,
-  'System Request': { ...CAT_COLORS.Other, Icon: Settings2 },
-  'Zone-Lead': TEAM_LEAD_STYLE,
   'Cross Sale': { badge: 'bg-[#3f7d6e]/10 text-[#3f7d6e] border-[#3f7d6e]/20', Icon: Handshake },
   Booth: { badge: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20', Icon: Tent },
   Standby: { badge: 'bg-[#7a6a9b]/10 text-[#6a5b8a] border-[#7a6a9b]/20', Icon: Crown },
 };
-const MATRIX_TABS = ['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Booth', 'Standby', 'Zone-Lead', 'Back Office'] as const;
+const MATRIX_TABS = ['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Cross Sale', 'Booth', 'Standby', 'Back Office'] as const;
 
 /** The KPI rule code of a Merchant Visit activity, as the server counts it: "Account Opening" -> MV_ACCOUNT_OPENING. */
 const mvCodeOf = (activity: string): string =>
@@ -421,6 +416,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   // (3 Dec 2026) Regional grades A / B / C / D (null until the SQL of 3 Dec 2026 is run: the single Regional targets show)
   const regGrades = targets.regionalGrades || null;
   const [catFilter, setCatFilter] = useState<(typeof MATRIX_TABS)[number]>('ALL');
+  const [withBo, setWithBo] = useState(true);                           // (2 Jan 2027) Back Office tasks of the chosen category: shown or not
   const [find, setFind] = useState('');                                 // (1 Jan 2027) Search task
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
@@ -510,10 +506,11 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           return findWords.every((w) => text.includes(w));
         })
         .filter((r) =>
-          catFilter === 'ALL' || ruleLabel(r) === catFilter || (catFilter === 'Back Office' && ruleLabel(r) === 'Other')
+          catFilter === 'Back Office' ? isHoTaskCode(r.code) || ruleLabel(r) === 'Other'
+            : (withBo || !isHoTaskCode(r.code)) && (catFilter === 'ALL' || shownCategory(r) === catFilter)
         )
         .sort(compareKpiRules),
-    [rules, catFilter, findWords]
+    [rules, catFilter, findWords, withBo]
   );
 
   const [initialSort] = useState<SortState | null>(loadSavedMatrixSort);
@@ -530,7 +527,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
   /** (1 Jan 2027) the tasks on the screen as Excel: same category, search and order; points as saved */
   const exportMatrix = () => {
-    const found = find.replace(/\bABA\b\s*/gi, '').trim(), shown = [catFilter === 'ALL' ? 'All categories' : catFilter, found && `search "${found}"`, `${sortedRules.length} tasks`, pointsFrom && `points count from ${pointsFrom}`, `exported ${stampPP()}`].filter(Boolean).join(', ');
+    const found = find.replace(/\bABA\b\s*/gi, '').trim(), shown = [catFilter === 'ALL' ? 'All categories' : catFilter, !withBo && catFilter !== 'Back Office' && 'without Back Office tasks', found && `search "${found}"`, `${sortedRules.length} tasks`, pointsFrom && `points count from ${pointsFrom}`, `exported ${stampPP()}`].filter(Boolean).join(', ');
     // the bank's name is never written in an export
     const clean = (t?: string) => (t || '').replace(/\bABA\b\s*/gi, '').trim();
     const mid = (n: number) => ({ n, s: 18 }), midText = (t: string) => ({ t, s: 18 }), headMid = (t: string) => ({ t, s: 15 });
@@ -1146,6 +1143,12 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
               {pointsFrom ? ` · points count from ${pointsFrom}, earlier months keep their old points` : ''}
             </span>
           </div>
+
+          {catFilter !== 'Back Office' && (
+            <label className="inline-flex items-center gap-2 text-[12px] font-medium text-slate-700 cursor-pointer" title="Show or hide the Back Office tasks of the chosen category" data-kpi-with-bo>
+              Include Back Office tasks <ToggleSwitch checked={withBo} onChange={setWithBo} label="Include Back Office tasks" />
+            </label>
+          )}
 
           {/* (1 Jan 2027) one row when it fits (1090 px): the search box takes the space left, the button names show when there is room */}
           <div className="@container w-full">
