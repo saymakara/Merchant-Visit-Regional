@@ -1150,7 +1150,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                               type="text"
                               value={editStaff}
                               onChange={(e) => setEditStaff(e.target.value)}
-                              placeholder="e.g. SOK Dara (27811), NI Oudomroth (10811)"
+                              placeholder="e.g. SOK Dara (20001), CHAN Sophea (20002)"
                               className="w-full px-3 py-2 rounded-xl text-xs border bg-white border-slate-200 text-slate-900 outline-none focus:border-[#155484]"
                             />
                           </div>

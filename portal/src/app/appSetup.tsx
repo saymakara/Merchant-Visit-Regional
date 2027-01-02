@@ -5,8 +5,7 @@ import { Device, UserRole, User, MobileWebhookEvent, SystemNotification, Histori
 import { todayPP } from '../utils/time';
 import { newRecordId } from '../utils/ids';
 import type { SettingsSubTab } from '../components/SettingsTab';
-import { isSupabaseConfigured } from '../lib/supabase';
-import { IS_REGIONAL } from '../lib/edition';
+import { IS_REGIONAL, editionHasTab } from '../lib/edition';
 import { fetchAuditLogs, StaffAccount } from '../services/supabaseService';
 import { tabDataById } from '../utils/tabData';
 
@@ -21,13 +20,14 @@ export const isNetworkFailure = (err?: string): boolean =>
 const tabLoaders: Array<() => Promise<unknown>> = [];
 const tabLoaderById = new Map<string, () => Promise<unknown>>();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>, ids?: string[]) {
+// (2 Jan 2027, speed) preload = false: a page this portal does not have (the stock pages in Regional) is not downloaded in the background
+function lazyTab<C extends React.ComponentType<any>>(load: () => Promise<{ default: C }>, ids?: string[], preload = !ids || ids.some(editionHasTab)) {
   // (7 Nov 2026) one download shared by the background fetch and the screen; once it is here the screen is drawn at once
   // (React.lazy alone showed its loading placeholder for a frame the first time, even when already downloaded - a flicker)
   let loaded: C | null = null;
   let pending: Promise<{ default: C }> | null = null;
   const once = () => (pending ??= load().then((m) => { loaded = m.default; return m; }, (e) => { pending = null; throw e; }));
-  tabLoaders.push(once);
+  if (preload) tabLoaders.push(once);
   // (22 Dec 2026) a page made of two lazy parts (Inventory = Product Stock + units list): hovering its menu item loads both
   if (ids) ids.forEach((id) => { const prev = tabLoaderById.get(id); tabLoaderById.set(id, prev ? () => Promise.all([prev(), once()]) : once); });
   const Lazy = React.lazy(once);
@@ -60,7 +60,7 @@ export function prefetchTabs(): void {
 // of source) although most visits never open them. They now load on demand, pre-downloaded when idle like every other page.
 export const InventoryTab = lazyTab(() => import('../components/InventoryTab').then((m) => ({ default: m.InventoryTab })), ['inventory_pos', 'inventory_sb']);
 export const ProductStockPage = lazyTab(() => import('../components/MaterialStockPanel').then((m) => ({ default: m.ProductStockPage })), ['inventory_pos', 'inventory_sb']);
-export const WorkflowModal = lazyTab(() => import('../components/WorkflowModal').then((m) => ({ default: m.WorkflowModal })));
+export const WorkflowModal = lazyTab(() => import('../components/WorkflowModal').then((m) => ({ default: m.WorkflowModal })), undefined, !IS_REGIONAL);
 export const KpiPerformanceTab = lazyTab(() => import('../components/KpiPerformanceTab').then((m) => ({ default: m.KpiPerformanceTab })), ['kpi_performance']);
 export const PerformanceReportTab = lazyTab(() => import('../components/PerformanceReportTab').then((m) => ({ default: m.PerformanceReportTab })), ['performance_report']);
 export const BackOfficeKpiTab = lazyTab(() => import('../components/BackOfficeKpiTab').then((m) => ({ default: m.BackOfficeKpiTab })), ['back_office_kpi']);
@@ -79,13 +79,13 @@ export const StaffAccountsTab = lazyTab(() => import('../components/StaffAccount
 export const AuditLogTab = lazyTab(() => import('../components/AuditLogTab').then((m) => ({ default: m.AuditLogTab })), ['audit_log']);
 export const PushConfiguringTab = lazyTab(() => import('../components/PushConfiguringTab').then((m) => ({ default: m.PushConfiguringTab })), ['push_configuring']);
 export const IamUsersTab = lazyTab(() => import('../components/IamUsersTab').then((m) => ({ default: m.IamUsersTab })), ['iam']);
-export const MobileSyncTab = lazyTab(() => import('../components/MobileSyncTab').then((m) => ({ default: m.MobileSyncTab })));
+export const MobileSyncTab = lazyTab(() => import('../components/MobileSyncTab').then((m) => ({ default: m.MobileSyncTab })), undefined, false);   // only without a database
 export const LogoPageTab = lazyTab(() => import('../components/LogoPageTab').then((m) => ({ default: m.LogoPageTab })));
-export const TraceModal = lazyTab(() => import('../components/TraceModal').then((m) => ({ default: m.TraceModal })));
-export const ChangeBatteryModal = lazyTab(() => import('../components/ChangeBatteryModal').then((m) => ({ default: m.ChangeBatteryModal })));
+export const TraceModal = lazyTab(() => import('../components/TraceModal').then((m) => ({ default: m.TraceModal })), undefined, !IS_REGIONAL);
+export const ChangeBatteryModal = lazyTab(() => import('../components/ChangeBatteryModal').then((m) => ({ default: m.ChangeBatteryModal })), undefined, !IS_REGIONAL);
 export const ExportDataModal = lazyTab(() => import('../components/ExportDataModal').then((m) => ({ default: m.ExportDataModal })));
-export const BatchUploadModal = lazyTab(() => import('../components/BatchUploadModal').then((m) => ({ default: m.BatchUploadModal })));
-export const RequestStockModal = lazyTab(() => import('../components/RequestStockModal').then((m) => ({ default: m.RequestStockModal })));
+export const BatchUploadModal = lazyTab(() => import('../components/BatchUploadModal').then((m) => ({ default: m.BatchUploadModal })), undefined, !IS_REGIONAL);
+export const RequestStockModal = lazyTab(() => import('../components/RequestStockModal').then((m) => ({ default: m.RequestStockModal })), undefined, !IS_REGIONAL);
 
 // (29 Oct 2026, speed review) "reload only what changed": after the first full load the browser keeps its copy of the stock
 // (IndexedDB) and asks the server only for units changed since. A full reload still happens when there is no usable copy, when the
@@ -187,36 +187,6 @@ export interface StoredAuthSession {
   branchId: string;
   username: string;
 }
-
-export const getInitialAuthSession = (): StoredAuthSession | null => {
-  try {
-    const raw =
-      localStorage.getItem(STORAGE_KEY_AUTH_SESSION) ||
-      sessionStorage.getItem(STORAGE_KEY_AUTH_SESSION);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.role && parsed.operatorLabel) {
-        // Banking Security Hardening (local preview only): with the shared database the role comes from the server's
-        // staff profile and the database's access rules enforce it, so no browser-side whitelist applies there
-        if (!isSupabaseConfigured && parsed.role === 'SUPER_ADMIN') {
-          const isWhitelisted =
-            parsed.username === '8986' ||
-            parsed.username === '5546' ||
-            parsed.operatorLabel?.includes('8986') ||
-            parsed.operatorLabel?.includes('5546');
-          if (!isWhitelisted) {
-            console.warn('[Security Audit] Unauthorized SUPER_ADMIN session downgraded to BRANCH officer.');
-            parsed.role = 'BRANCH';
-          }
-        }
-        return parsed;
-      }
-    }
-  } catch (e) {
-    console.error('Failed to parse initial auth session:', e);
-  }
-  return null;
-};
 
 export const INITIAL_WEBHOOK_EVENTS: MobileWebhookEvent[] = [];
 

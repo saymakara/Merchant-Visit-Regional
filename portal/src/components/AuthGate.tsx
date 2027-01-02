@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { APP_NAME } from '../lib/edition';
 import { Lock, Eye, EyeOff, ArrowRight, KeyRound, AlertTriangle, Loader2 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { IS_REGIONAL } from '../lib/edition';
 import { AppBrandLogo } from './AppBrandLogo';
 import { clearKeptMemos } from '../utils/useKeptMemo';
 import { clearCcCache, fetchCcCounts } from '../services/ccService';
@@ -157,7 +158,7 @@ export const AuthGate: React.FC<{ children: (profile: StaffProfile | null) => Re
     // as long as the data takes to arrive, so the two now happen side by side instead of one after the other (~0.5 s
     // sooner). The data reads were started at the sign-in tap and keep going; the battery summary too.
     if (fromSignIn) {
-      const battWarm = Promise.all([
+      if (!IS_REGIONAL) void Promise.all([                              // the Regional portal has no stock, so no battery summary
         import('../services/supabaseService'),
         import('../data/initialData'),
       ])
@@ -166,7 +167,6 @@ export const AuthGate: React.FC<{ children: (profile: StaffProfile | null) => Re
           return sup.fetchPosBatterySummary(scopeIds, 24, 21);
         })
         .catch(() => null);
-      void battWarm;
       await Promise.race([
         Promise.allSettled([warmPromise]),
         new Promise<void>((r) => window.setTimeout(r, 550)),

@@ -111,8 +111,8 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'Assigned_Staff', label: 'Assigned_Staff', desc: 'Staff Custodian Name / ID (Validated with Directory)', req: true },
     ],
     sampleRows: [
-      ['WP5400PQ23200201', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-2001', '101', 'Borei Keyla Branch', 'BRANCH_RESERVE', 'KY Vibol (27267)'],
-      ['SB2026000201', 'Sound Box', 'Q161 Pro', 'BAT-SB-2001', '101', 'Borei Keyla Branch', 'BRANCH_RESERVE', 'SEOUN Chettra (25490)'],
+      ['WP5400PQ23200201', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-2001', '101', 'Borei Keyla Branch', 'BRANCH_RESERVE', 'SOK Dara (20001)'],
+      ['SB2026000201', 'Sound Box', 'Q161 Pro', 'BAT-SB-2001', '101', 'Borei Keyla Branch', 'BRANCH_RESERVE', 'CHAN Sophea (20002)'],
     ],
   },
   CONFIGURING: {
@@ -135,8 +135,8 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
     ],
     sampleRows: [
-      ['WP5400PQ23200301', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'KY Vibol (27267)', 'Amazon Cafe BKK', '200000000012345'],
-      ['SB2026000301', 'Sound Box', 'Q161 Pro', 'BAT-SB-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'SEOUN Chettra (25490)', 'Lucky Mart Tuol Kork', '600000000054321'],
+      ['WP5400PQ23200301', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'SOK Dara (20001)', 'Amazon Cafe BKK', '200000000012345'],
+      ['SB2026000301', 'Sound Box', 'Q161 Pro', 'BAT-SB-3001', '101', 'Borei Keyla Branch', 'CONFIGURING', 'CHAN Sophea (20002)', 'Lucky Mart Tuol Kork', '600000000054321'],
     ],
   },
   COMPLETE: {
@@ -159,8 +159,8 @@ const CYCLE_SCHEMAS: Record<IntakeCycle, CycleSchemaInfo> = {
       { id: 'MID', label: 'MID', desc: '15-digit MID (TID auto-derived)', req: true },
     ],
     sampleRows: [
-      ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'KY Vibol (27267)', 'Lucky Supermarket Monivong', '200000000098765'],
-      ['SB2026000401', 'Sound Box', 'Q161 Pro', 'BAT-SB-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'SEOUN Chettra (25490)', 'Brown Coffee 57', '600000000087654'],
+      ['WP5400PQ23200401', 'POS Terminal', 'Wizar POS Q2 Pro', 'BAT-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'SOK Dara (20001)', 'Lucky Supermarket Monivong', '200000000098765'],
+      ['SB2026000401', 'Sound Box', 'Q161 Pro', 'BAT-SB-4001', '101', 'Borei Keyla Branch', 'COMPLETE', 'CHAN Sophea (20002)', 'Brown Coffee 57', '600000000087654'],
     ],
   },
 };

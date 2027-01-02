@@ -36,10 +36,6 @@ export const SessionLockModal: React.FC<SessionLockModalProps> = ({
   const effectiveOperatorName = operatorName || lockMeta?.operatorName || 'Authorized Operator';
   const effectiveOperatorRole = operatorRole || lockMeta?.operatorRole || 'System User';
 
-  // Extract operator's employee ID if present, e.g. "CHHOEUN Seyha (5546)" -> "5546"
-  const empIdMatch = effectiveOperatorName.match(/\((\d+)\)/);
-  const validEmpPin = empIdMatch ? empIdMatch[1] : (lockMeta?.empId || '1234');
-
   // Trap focus and prevent Escape key dismissal or body scrolling while locked
   useEffect(() => {
     if (!isOpen) return;
@@ -115,24 +111,7 @@ export const SessionLockModal: React.FC<SessionLockModalProps> = ({
       return;
     }
 
-    const cleanPin = pin.trim();
-    if (!cleanPin) {
-      setErrorMsg('Please enter your operator PIN or Employee ID to unlock.');
-      return;
-    }
-    if (cleanPin === '1234' || cleanPin === validEmpPin) {
-      setErrorMsg(null);
-      setAttempts(0);
-      setPin('');
-      unlockWorkstation();
-      onUnlock();
-    } else {
-      const nextAttempts = attempts + 1;
-      setAttempts(nextAttempts);
-      setErrorMsg(
-        `Incorrect PIN (${nextAttempts} failed attempt${nextAttempts > 1 ? 's' : ''}). Enter ${validEmpPin} or 1234.`
-      );
-    }
+    setErrorMsg('The portal is not connected to its database.');
   };
 
   const handleSignOutClick = async () => {
@@ -173,7 +152,7 @@ export const SessionLockModal: React.FC<SessionLockModalProps> = ({
               Operator Session Locked
             </h3>
             <p className="text-xs text-slate-400 mt-1">
-              {isSupabaseConfigured ? 'Enter your password to continue.' : 'Enter your Employee ID or security PIN to resume operations.'}
+              Enter your password to continue.
             </p>
 
             <div
@@ -191,19 +170,7 @@ export const SessionLockModal: React.FC<SessionLockModalProps> = ({
             <form onSubmit={handleUnlockAttempt} className="w-full flex flex-col gap-3">
               <div>
                 <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                  <span>{isSupabaseConfigured ? 'Password' : 'Security PIN / Emp ID'}</span>
-                  {!isSupabaseConfigured && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPin(validEmpPin);
-                        setErrorMsg(null);
-                      }}
-                      className="text-slate-700 dark:text-slate-300 hover:underline font-medium"
-                    >
-                      Use Emp ID ({validEmpPin})
-                    </button>
-                  )}
+                  <span>Password</span>
                 </div>
                 <input
                   type="password"
@@ -213,7 +180,7 @@ export const SessionLockModal: React.FC<SessionLockModalProps> = ({
                     setPin(e.target.value);
                     setErrorMsg(null);
                   }}
-                  placeholder={isSupabaseConfigured ? 'Your password' : `Enter ${validEmpPin} or 1234`}
+                  placeholder="Your password"
                   className={`w-full text-center tracking-widest text-sm font-mono rounded-xl px-3 py-2.5 border focus:outline-none ${
                     isLight
                       ? 'bg-slate-50 border-slate-300 text-slate-900 focus:border-[#002F4A] focus:ring-2 focus:ring-[#002F4A]/15'

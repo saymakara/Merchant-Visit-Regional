@@ -1,4 +1,4 @@
-import { User, Device, Branch, Requisition, StageInfo, LifecycleStage } from '../types';
+import { User, Branch, Requisition, StageInfo, LifecycleStage } from '../types';
 
 // Branch list only. Staff come from the database (no staff names or phone numbers are kept in this public code).
 export const RAW_BRANCHES: { id: string; name: string; st: [string, string, string, string, string][] }[] = [
@@ -48,8 +48,7 @@ export function buildInitialUsers(): User[] {
       const rawStatus = String(row[3] || 'Operating').trim();
       const status = rawStatus === 'Operating' ? 'Operating' : 'Pending';
       const contact = String(row[4] || '').trim();
-      const isSuperAdmin = empId === '8986' || empId === '5546';
-      const accessRole = isSuperAdmin ? 'SUPER_ADMIN' : b.id === '100' ? 'ADMIN' : 'BRANCH';
+      const accessRole = b.id === '100' ? 'ADMIN' : 'BRANCH';
       users.push({
         uid: `USR-${empId}-${seq++}`,
         empId,
@@ -130,96 +129,6 @@ export const STAGE_META: Record<LifecycleStage, StageInfo> = {
   }
 };
 
-export const RAW_DEVICES: Array<{
-  s: string;
-  m: string;
-  dt: string;
-  b: string;
-  stf: string;
-  g: LifecycleStage;
-  mid: string;
-  tid: string;
-  mn: string;
-  mp: string;
-  ad: string;
-  dd: string;
-  rr: string;
-  rc: number;
-}> = [];
-
-export function deriveBatterySerial(serial: string, isPos: boolean = true, index: number = 0): string {
-  if (isPos) {
-    // POS Battery Serial format sample: 160525A0005709
-    const match = serial.match(/\d+$/);
-    const offset = match ? Math.max(0, parseInt(match[0].slice(-4), 10) - 297) : index;
-    const seq = String(5709 + offset).padStart(7, '0');
-    return `160525A${seq}`;
-  }
-  const clean = serial.replace(/^(POS-|SB-)/i, '');
-  return `SB-BAT-${clean}`;
-}
-
-export function buildInitialDevices(branches: Branch[]): Device[] {
-  if (RAW_DEVICES.length === 0) return [];
-  return RAW_DEVICES.map((d, idx) => {
-    const bObj = branches.find(b => b.id === d.b) || branches[0];
-    const isPos = true;
-    const batterySerial = deriveBatterySerial(d.s, isPos, idx);
-    const cycleEvents: string[] = [
-      `${d.dt} 08:30:00 | Cycle #1: HQ Stock-In | Registered in Branch Code 100 (HQ Warehouse) · Battery: ${batterySerial} (24m cycle start) — Officer: SAY Chanmakara (8986)`,
-    ];
-    if (d.b !== '100') {
-      cycleEvents.unshift(
-        `${d.dt} 14:15:00 | Cycle #1: Branch Dispatch | Assigned to Branch Code ${d.b} (${bObj.name}) Reserve — Officer: ${d.stf}`
-      );
-    }
-    if (d.mn) {
-      cycleEvents.unshift(
-        `${d.dd || "2026-10-15"} 11:20:00 | Cycle #${(d.rc || 0) + 1}: Merchant Installation | Installed at ${d.mn} (MID: ${d.mid}, TID: ${d.tid}) in Branch Code ${d.b} — Officer: ${d.stf}`
-      );
-    }
-    if (d.rr) {
-      cycleEvents.unshift(
-        `${d.dd || "2026-10-16"} 16:40:00 | Cycle #${(d.rc || 0) + 1}: Return / RMA | Flagged "${d.rr}" in Branch Code ${d.b} — Ready for refurbishment or HQ return`
-      );
-    }
-
-    return {
-      serial: d.s,
-      batterySerial,
-      batteryInstalledDate: d.dt,
-      type: "POS Terminal",
-      model: d.m || "Wizar POS Q2 Pro",
-      stockInDate: d.dt,
-      branchId: d.b,
-      branchName: bObj.name,
-      staff: d.stf,
-      installedByStaff: d.stf,
-      replacedByStaff: (d.rc && d.rc > 0) ? (d.stf === 'NI Oudomroth (10811)' ? 'CHHOEUN Seyha (5546)' : 'SEOUN Chettra (25490)') : undefined,
-      returnedByStaff: (d.rr || (d.rc && d.rc > 0 && d.g === 'BRANCH_RESERVE')) ? (d.stf === 'NI Oudomroth (10811)' ? 'SAY Chanmakara (8986)' : 'CHHOEUN Seyha (5546)') : undefined,
-      stage: d.g,
-      deploymentStatus: d.g === "COMPLETE" ? "Deployed" : (d.g === "BRANCH_RESERVE" || d.g === "HQ_STOCK" ? "In-Stock (Reserve)" : "In-process"),
-      stockStatus: d.g === "COMPLETE" ? "At Merchant" : "In-Stock",
-      mid: d.mid,
-      tid: d.tid,
-      merchantName: d.mn,
-      merchantPhone: d.mp,
-      location: "Phnom Penh",
-      address: d.ad,
-      deployedDate: d.dd,
-      returnReason: d.rr,
-      redeployCount: d.rc,
-      hoursInStage: 12,
-      updatedAt: d.dd || d.dt,
-      note: d.mn ? `Assigned to ${d.mn} (${d.mid})` : `Stored in Branch Code ${d.b} (${bObj.name}) Reserve (Battery: ${batterySerial})`,
-      history: cycleEvents,
-      archived: false,
-      integrityHash: `SHA256-${d.s}-${1000 + idx}`
-    };
-  });
-}
-
 export function createInitialRequisitions(): Requisition[] {
   return [];
 }
-
