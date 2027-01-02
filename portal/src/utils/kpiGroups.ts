@@ -50,6 +50,9 @@ const catRank = (r: { code: string; category: string }): number => {
 const GENERAL_LABEL: Record<string, string> = {
   MV_HO_TRACKING_MANAGING_ALL_BOOTH_EVENT: 'Booth',
   MV_HO_BOOK_ITSM_CREATE_USER_MODIFY_CREAT: 'System Request',
+  // (2 Jan 2027) the same two tasks under their Regional code
+  MV_HO_REG_TRACKING_MANAGING_ALL_BOOTH_EV: 'Booth',
+  MV_HO_REG_BOOK_ITSM_CREATE_USER_MODIFY_C: 'System Request',
 };
 /** The name shown for a Back Office task: its product, else Booth, System Request or Other. */
 export const backOfficeLabel = (r: { code: string; category: string }): string =>
