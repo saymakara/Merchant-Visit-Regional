@@ -2247,7 +2247,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
       accessRole: 'BRANCH' as UserRole,
       branchId: m.branchId,
       branchName: bn.get(m.branchId) || m.branchText,
-      position: m.manager ? 'Manager' : m.zoneLead ? 'Zone Lead' : 'Merchant Support',
+      position: m.manager ? 'Manager' : 'Merchant Support',
       contact: '',
       status: 'Operating' as UserStatus,
       updatedAt: m.updatedAt,
