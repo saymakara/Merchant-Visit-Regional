@@ -160,14 +160,14 @@ const SHORT_RULE_DESC: Record<string, string> = {
 };
 
 /** The matrix shows a fixed text for this task, whatever its description says. */
-export const hasFixedRuleText = (code: string): boolean => code in SHORT_RULE_DESC;
+export const hasFixedRuleText = (code: string): boolean => code in SHORT_RULE_DESC || code.startsWith('MV_HO_');
 
 export function shortRuleDescription(rule: { code: string; subCategory: string; description?: string }): string {
   const mapped = SHORT_RULE_DESC[rule.code];
   if (mapped) return mapped;
+  if (rule.code.startsWith('MV_HO_')) return 'Back Office';   // (2 Jan 2027) the same word for every Back Office task; its description shows on hover
   const raw = (rule.description || '').trim();
   if (!raw) return 'Verified record';
-  if (rule.code.startsWith('MV_HO_')) return raw;
 
   let text = raw
     .replace(/\s*[-–—]\s*added by sync[\s\S]*$/i, '')
