@@ -1,3 +1,4 @@
+import { isViewer } from '../utils/access';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { MATERIALS, materialName, normMaterialSerial } from '../services/materialsService';
 import { usePager } from '../utils/usePager';
@@ -556,15 +557,17 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Export CSV</span>
             </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.985 }}
-              type="button"
-              onClick={onOpenRequestModal}
-              className="btn btn-primary"
-            >
-              <SendHorizontal className="w-3.5 h-3.5" />
-              <span>New Stock Request</span>
-            </motion.button>
+            {!isViewer(role) && (
+              <motion.button
+                whileTap={{ scale: 0.985 }}
+                type="button"
+                onClick={onOpenRequestModal}
+                className="btn btn-primary"
+              >
+                <SendHorizontal className="w-3.5 h-3.5" />
+                <span>New Stock Request</span>
+              </motion.button>
+            )}
           </div>
         </div>
 
@@ -766,9 +769,9 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                           type="button"
                           onClick={() => setSelectedRequisition(req)}
                           className="row-btn"
-                          title="Manage requisition"
+                          title={isViewer(role) ? 'Open requisition' : 'Manage requisition'}
                         >
-                          Manage
+                          {isViewer(role) ? 'View' : 'Manage'}
                         </button>
                       </div>
                     </td>
@@ -1615,7 +1618,7 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                       )}
                       {selectedRequisition.status === 'PENDING_ADMIN' && (
                         <>
-                          {Boolean(onEditRequisition) && selectedRequisition.type !== 'STOCK_RETURN' && (
+                          {Boolean(onEditRequisition) && !isViewer(role) && selectedRequisition.type !== 'STOCK_RETURN' && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1686,7 +1689,7 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                           )}
                         </>
                       )}
-                      {selectedRequisition.status === 'DISPATCHED' && (
+                      {selectedRequisition.status === 'DISPATCHED' && !isViewer(role) && (
                         <button
                           type="button"
                           onClick={() => {

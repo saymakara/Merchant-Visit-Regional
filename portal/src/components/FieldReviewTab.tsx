@@ -1961,7 +1961,7 @@ const ReviewRow = memo(function ReviewRow({
                 : 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]'
             }`}
           >
-            {isOpen ? 'Hide' : 'Manage'}
+            {isOpen ? 'Hide' : isAdmin ? 'Manage' : 'View'}
           </button>
         </span>
       </div>

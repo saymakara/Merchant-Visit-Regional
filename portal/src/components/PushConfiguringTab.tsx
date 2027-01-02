@@ -1,3 +1,4 @@
+import { isViewer } from '../utils/access';
 import { csvFile } from '../utils/csv';
 import React, { useState, useMemo, useEffect, useCallback, useRef, useDeferredValue } from 'react';
 import { usePager } from '../utils/usePager';
@@ -1982,7 +1983,7 @@ return (
                               className="row-btn"
                               title="Manage device profile or complete deployment"
                             >
-                              Manage
+                              {isViewer(role) ? 'View' : 'Manage'}
                             </button>
                           )}
                         </div>

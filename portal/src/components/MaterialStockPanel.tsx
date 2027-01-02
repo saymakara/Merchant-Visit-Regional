@@ -1,3 +1,4 @@
+import { seesAllBranches } from '../utils/access';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
@@ -719,6 +720,7 @@ const MaterialStockPanelComponent: React.FC<{
   selectedCode: selectedCodeProp, onSelectedCodeChange, onSwitchToUnits, onSummariesChange, heroControlsContainer,
 }) => {
   const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
+  const allBranches = seesAllBranches(role);
   const [cachedStaff, setCachedStaff] = useState<StaffAccount[] | null>(() => getCachedStaff());
   useEffect(() => onStaffList(setCachedStaff), []);
   const mvStaff = useMvStaff();                                        // (3 Dec 2026) Merchant Visit Staff = the staff list
@@ -740,7 +742,7 @@ const MaterialStockPanelComponent: React.FC<{
     [onSelectedCodeChange]
   );
   const [statusFilter, setStatusFilter] = useState<SerialStatus | ''>('');
-  const [branchFilter, setBranchFilter] = useState(isAdmin ? '' : myBranch);
+  const [branchFilter, setBranchFilter] = useState(allBranches ? '' : myBranch);
   const [assignmentFilter, setAssignmentFilter] = useState<'ALL' | 'ASSIGNED' | 'UNASSIGNED'>('ALL');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -1371,7 +1373,7 @@ const MaterialStockPanelComponent: React.FC<{
           </select>
 
           <div className="min-w-[175px]">
-            {isAdmin ? (
+            {allBranches ? (
               <select
                 value={branchFilter}
                 onChange={(e) => setBranchFilter(e.target.value)}
@@ -1445,11 +1447,11 @@ const MaterialStockPanelComponent: React.FC<{
           </div>
 
           <ClearFiltersButton
-            active={Boolean(query.trim() || statusFilter || (isAdmin && branchFilter) || selectedCode !== 'ALL' || assignmentFilter !== 'ALL')}
+            active={Boolean(query.trim() || statusFilter || (allBranches && branchFilter) || selectedCode !== 'ALL' || assignmentFilter !== 'ALL')}
             onClear={() => {
               setQuery('');
               setStatusFilter('');
-              if (isAdmin) setBranchFilter('');
+              if (allBranches) setBranchFilter('');
               setSelectedCode('ALL');
               setAssignmentFilter('ALL');
             }}

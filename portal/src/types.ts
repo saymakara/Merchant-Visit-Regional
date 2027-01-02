@@ -15,7 +15,7 @@ export const STAGE_ORDER: LifecycleStage[] = [
   'LOST',
 ];   // (22 Oct 2026) no "Terminated & Returned" stock stage: a returned unit goes back to HQ stock or the branch reserve
 
-export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'BRANCH';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'VIEWER' | 'BRANCH';
 
 export type UserStatus = 'Operating' | 'Pending' | 'Suspended';
 

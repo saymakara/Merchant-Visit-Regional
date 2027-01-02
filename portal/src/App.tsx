@@ -1,3 +1,4 @@
+import { isViewer, pageClosedTo, seesAllBranches, VIEW_ONLY_TEXT } from './utils/access';
 import React, { Suspense, useState, useMemo, useEffect, useCallback, useRef, useDeferredValue, startTransition } from 'react';
 import { setPendingTab } from './utils/navPending';
 import { setDrawerOpen, getDrawerOpen, closeDrawer } from './utils/drawerStore';
@@ -1510,11 +1511,12 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
 
   const handleSelectTab = (rawTabId: string, subTab?: string) => {
     const tabId = normalizeTab(rawTabId);
+    if (pageClosedTo(role, tabId)) { triggerToast('Access Restricted: this page is not open to a Viewer account.'); return; }   // (26 Dec 2026)
     if ((tabId === 'settings' || tabId === 'brand_logo') && role !== 'SUPER_ADMIN') {
       triggerToast('Access Restricted: Settings is only accessible by Super Admin.');
       return;
     }
-    if (tabId === 'performance_report' && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+    if (tabId === 'performance_report' && !seesAllBranches(role)) {
       triggerToast('Access Restricted: this page is only for Admin and Super Admin.');
       return;
     }
@@ -1545,9 +1547,11 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
   };
 
   useEffect(() => {
-    if ((activeTab === 'settings' || activeTab === 'brand_logo') && role !== 'SUPER_ADMIN') {
+    if (pageClosedTo(role, activeTab)) {
+      setActiveTabRaw('dashboard');                                       // (26 Dec 2026) pages closed to a Viewer
+    } else if ((activeTab === 'settings' || activeTab === 'brand_logo') && role !== 'SUPER_ADMIN') {
       setActiveTabRaw('dashboard');
-    } else if (activeTab === 'performance_report' && role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+    } else if (activeTab === 'performance_report' && !seesAllBranches(role)) {
       setActiveTabRaw('dashboard');
     } else if (activeTab === 'brand_logo') {
       setSettingsSubTab('brand_logo');
@@ -2164,7 +2168,7 @@ function App({ profile }: { profile?: AppProfile | null } = {}) {
   }, [cachedStaffList, branches, users, ppDirectoryScope]);
 
   const scopedDevices = useMemo(() => {
-    if (role === 'SUPER_ADMIN' || role === 'ADMIN') return ppScopedDevices;
+    if (seesAllBranches(role)) return ppScopedDevices;
     return ppScopedDevices.filter((d) => d.branchId === selectedBranch);
   }, [ppScopedDevices, role, selectedBranch]);
 
@@ -2527,7 +2531,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
       const isStageAll = stageFilter === 'ALL';
       const isTypeAll = effectiveTypeFilter === 'ALL';
       const isBranchAll = branchFilter === 'ALL';
-      const isAdminOrSuper = role === 'SUPER_ADMIN' || role === 'ADMIN';
+      const isAdminOrSuper = seesAllBranches(role);
 
       // Fast-path: When no filters or search are active, single pass without string operations
       if (!hasSearch && isStageAll && isTypeAll && (isBranchAll || !isAdminOrSuper)) {
@@ -2561,7 +2565,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
   const scopedRequisitions = useMemo(() => {
     const inScope = requisitions.filter((r) => ppDirectoryScope.isRequisitionInScope(r));
-    if (role === 'SUPER_ADMIN' || role === 'ADMIN') return inScope;
+    if (seesAllBranches(role)) return inScope;
     return inScope.filter((r) => r.branchId === selectedBranch);
   }, [requisitions, ppDirectoryScope, role, selectedBranch]);
 
@@ -2688,6 +2692,13 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   }, []);
 
   // Save single device workflow & append Serial Cycle History (22 Oct 2026: only allowed moves; one state update each)
+  // (26 Dec 2026) a Viewer changes nothing; the database refuses it too
+  const blockViewer = (): boolean => {
+    if (!isViewer(role)) return false;
+    triggerToast(VIEW_ONLY_TEXT);
+    return true;
+  };
+
   const handleSaveWorkflow = (
     serial: string,
     updates: {
@@ -2708,6 +2719,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
       stockStatus?: string;
     }
   ) => {
+    if (blockViewer()) return;
     const d = devices.find((x) => x.serial === serial);
     if (!d) return;
     if (!inScope(d)) { triggerToast('This unit belongs to another branch.'); return; }
@@ -2852,6 +2864,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     installedDate: string,
     reason: string
   ) => {
+    if (blockViewer()) return;
     const target = devices.find((d) => d.serial === serial);
     if (!target || !inScope(target)) { triggerToast('This unit is not in your branch.'); return; }
     if (target.type !== 'POS Terminal') { triggerToast('Battery changes apply to POS Terminals only.'); return; }
@@ -2905,6 +2918,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     note?: string,
     skipNotif?: boolean
   ) => {
+    if (blockViewer()) return;
     const today = todayPP();
     const nowTime = stampSecPP();
     const branchObj = branches.find((b) => b.code === targetBranchCode);
@@ -2969,6 +2983,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   // Return Back to Admin HQ Stock (Branch Code 100). (22 Oct 2026) HQ only; a faulty unit stays "Faulty" (held at HQ);
   // a unit at a merchant is first recorded in Merchant History; a lost or allocated unit is not moved.
   const handleReturnToAdminStock = (serials: string[], reason?: string) => {
+    if (blockViewer()) return;
     if (role === 'BRANCH') { triggerToast('Branch staff send a Return Request instead; HQ approves it.'); return; }
     const today = todayPP();
     const nowTime = stampSecPP();
@@ -3010,6 +3025,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     serials: string[],
     reason: string = 'Return to Admin HQ Stock requested by branch'
   ) => {
+    if (blockViewer()) return;
     if (!serials.length) return;
     const nowTime = stampSecPP();
     const affected = devices.filter((d) => serials.includes(d.serial));
@@ -3073,6 +3089,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     targetBranchId?: string,
     reason?: string
   ) => {
+    if (blockViewer()) return;
     const today = todayPP();
     const nowTime = stampSecPP();
     const actor = operatorLabel || 'Staff';
@@ -3137,6 +3154,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     targetBranchId?: string,
     returnedByStaff?: string
   ) => {
+    if (blockViewer()) return;
     const today = todayPP();
     const nowTime = stampSecPP();
     const actor = returnedByStaff?.trim() || operatorLabel || 'Staff';
@@ -3190,6 +3208,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
   // Remove from Dashboard (Archive) & Restore
   const handleRemoveFromDashboard = (serials: string[], reason?: string) => {
+    if (blockViewer()) return;
     if (role === 'BRANCH') { triggerToast('Only HQ can archive units.'); return; }
     const today = todayPP();
     const nowTime = stampSecPP();
@@ -3222,6 +3241,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
   // Admin & Super Admin: remove units for good
   const handleDeletePermanently = (serials: string[]) => {
+    if (blockViewer()) return;
     const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
     if (!isAdmin) {
       triggerToast('Only administrators can delete units permanently.');
@@ -3257,6 +3277,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   };
 
   const handleRestoreToDashboard = (serials: string[]) => {
+    if (blockViewer()) return;
     if (role === 'BRANCH') { triggerToast('Only HQ can restore archived units.'); return; }
     clearInventoryCache();
     const today = todayPP();
@@ -3303,7 +3324,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   }, []);
 
   const handleBulkAssignStaff = useCallback((serials: string[], staffName: string) => {
-    if (!serials.length || !staffName.trim()) return;
+    if (!serials.length || !staffName.trim() || isViewer(role)) return;
     const cleanStaff = staffName.trim();
     const today = todayPP();
 
@@ -3368,6 +3389,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
       pushTrackingId?: string;
     }
   ) => {
+    if (blockViewer()) return;
     const list = Array.isArray(serialOrSerials) ? serialOrSerials : [serialOrSerials];
     if (list.length === 0) return;
 
@@ -3650,6 +3672,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
   // Super Admin & Admin: Edit / Rename Device Serial Number if uploaded wrong (#28)
   const handleRenameSerial = async (oldSerial: string, newSerial: string): Promise<string> => {
+    if (blockViewer()) return VIEW_ONLY_TEXT;
     if (role === 'BRANCH') {
       const msg = 'Only Admin and Super Admin can edit device serial numbers.';
       triggerToast(msg);
@@ -3700,6 +3723,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     replacedByStaff: string,
     reason: string
   ) => {
+    if (blockViewer()) return;
     const oldDev = devices.find((d) => d.serial.toUpperCase() === oldSerial.trim().toUpperCase());
     const newDev = devices.find((d) => d.serial.toUpperCase() === newSerial.trim().toUpperCase());
     if (!oldDev || !newDev) {
@@ -3781,6 +3805,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     newBatchItems: Partial<Device>[],
     onProgress?: (sent: number, total: number) => void
   ): Promise<BatchCommitResult> => {
+    if (blockViewer()) return { ok: false, message: VIEW_ONLY_TEXT };
     if (role === 'BRANCH') { triggerToast('Only HQ can register or allocate stock.'); return { ok: false, message: 'Only HQ can register or allocate stock.' }; }
     const today = todayPP();
     const nowTime = stampSecPP();
@@ -3939,6 +3964,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     reason: string;
     materials?: Record<string, number>;
   }) => {
+    if (blockViewer()) return;
     const nowStr = stampPP();
     const materials = Object.fromEntries(Object.entries(reqData.materials || {}).filter(([, n]) => Number(n) > 0).map(([k, n]) => [k, Math.floor(Number(n))]));
     const matText = Object.entries(materials).map(([k, n]) => `${n}x ${k.replace(/_/g, ' ')}`).join(', ');
@@ -3975,6 +4001,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
   // (22 Oct 2026) HQ, or the branch that made it, can change the quantity or reason of a request that is still pending
   const handleEditRequisition = (reqId: string, changes: { posQty: number; sbQty: number; reason: string }) => {
+    if (blockViewer()) return;
     const target = requisitions.find((r) => r.reqId === reqId);
     if (!target) return;
     if (target.status !== 'PENDING_ADMIN' || target.type === 'STOCK_RETURN') { triggerToast(`Request ${reqId} can no longer be edited (${target.status}).`); return; }
@@ -3994,6 +4021,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     arrangedDevices?: ArrangedDeviceItem[],
     materials?: { qty: Record<string, number>; serials: Record<string, string[]> }
   ) => {
+    if (blockViewer()) return;
     const targetReq = requisitions.find((r) => r.reqId === reqId);
     if (!targetReq) return;
     if (role === 'BRANCH') { triggerToast('Only HQ can dispatch stock.'); return; }
@@ -4044,6 +4072,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   };
 
   const handleRejectRequisition = (reqId: string, reason: string) => {
+    if (blockViewer()) return;
     const target = requisitions.find((r) => r.reqId === reqId);
     if (!target) return;
     if (role === 'BRANCH') { triggerToast('Only HQ can reject a request.'); return; }
@@ -4126,6 +4155,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   };
 
   const handleReceiveRequisition = (reqId: string) => {
+    if (blockViewer()) return;
     if (isSupabaseConfigured) {
       confirmReceiptOnServer(reqId)
         .then(({ moved, skipped }) => {
@@ -4159,6 +4189,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     _returnSerials?: string[],
     reason?: string
   ) => {
+    if (blockViewer()) return;
     const targetReq = requisitions.find((r) => r.reqId === reqId);
     if (!targetReq) return;
     if (role === 'BRANCH') { triggerToast('Only HQ can approve a return.'); return; }
@@ -4195,6 +4226,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     return '';
   };
   const handleBindDeviceToMerchant = (serial: string, merchantData: MerchantBindPayload) => {
+    if (blockViewer()) return;
     const cleanSn = serial.trim().toUpperCase();
     const dev = devices.find((d) => d.serial.toUpperCase() === cleanSn);
     const problem = bindProblem(dev, merchantData.mid);
@@ -4217,6 +4249,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
   };
 
   const handleBulkBindDevicesToMerchants = (assignments: Array<MerchantBindPayload & { serial: string }>) => {
+    if (blockViewer()) return;
     if (assignments.length === 0) return;
     const today = todayPP();
     const nowTime = stampSecPP();
@@ -4614,6 +4647,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     reason: string,
     replaceStaff?: string
   ) => {
+    if (blockViewer()) return;
     const today = todayPP();
     const nowTime = stampSecPP();
     const faultyDev = devices.find((d) => d.serial === faultySerial);

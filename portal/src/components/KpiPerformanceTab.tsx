@@ -1,3 +1,4 @@
+import { seesAllBranches } from '../utils/access';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -2423,7 +2424,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     }
 
     for (const s of enrichedStaff) {
-      if (!isAdmin && userBranchId && s.branchId !== userBranchId) continue;
+      if (!seesAllBranches(role) && userBranchId && s.branchId !== userBranchId) continue;
       if (branchFilter && s.branchId !== branchFilter) continue;
       const items = buildSubCategoryItems(s, rmFor(s.isRegional), false);
       const sKey = s.staffId || s.staffName.toLowerCase();
@@ -2629,7 +2630,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const filteredStaff = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
     const list = enrichedStaff.filter((s) => {
-      if (!isAdmin && userBranchId && s.branchId !== userBranchId) return false;
+      if (!seesAllBranches(role) && userBranchId && s.branchId !== userBranchId) return false;
       if (staffLevelFilter === 'field' && (s.isManagement || s.isHoSupport || s.isRegSupport)) return false;
       if (staffLevelFilter === 'ho_support' && !s.isHoSupport) return false;
       if (staffLevelFilter === 'reg_support' && !s.isRegSupport) return false;
@@ -2990,7 +2991,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       for (const ms of seriesData.monthlyStaff) {
         const dir = ppDirectoryScope.matchViewStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
         if (!dir) continue;
-        if (!isAdmin && userBranchId && dir.branchId !== userBranchId) continue;
+        if (!seesAllBranches(role) && userBranchId && dir.branchId !== userBranchId) continue;
         if (branchFilter && dir.branchId !== branchFilter) continue;
         const pKey = granularity === 'quarterly' ? quarterOfMonth(ms.month) : ms.month;
         let b = buckets.get(pKey);
@@ -3064,7 +3065,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (rangeToYmd && ds.day >= rangeToYmd) continue;
         const dir = ppDirectoryScope.matchViewStaff(ds.staffId, ds.staffName, ds.branchId, ds.branchName);
         if (!dir) continue;
-        if (!isAdmin && userBranchId && dir.branchId !== userBranchId) continue;
+        if (!seesAllBranches(role) && userBranchId && dir.branchId !== userBranchId) continue;
         if (branchFilter && dir.branchId !== branchFilter) continue;
         const pKey = granularity === 'weekly' ? weekStartIso(ds.day) : ds.day;
         let b = buckets.get(pKey);
@@ -4300,7 +4301,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     }>();
 
     branches.filter((b) => inRegionView(b)).forEach((b) => {
-      if (!isAdmin && userBranchId && b.id !== userBranchId) return;
+      if (!seesAllBranches(role) && userBranchId && b.id !== userBranchId) return;
       if (branchFilter && b.id !== branchFilter) return;
       branchAccum.set(b.id, {
         branchId: b.id,
@@ -4317,7 +4318,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const q = deferredQuery.trim().toLowerCase();
 
     staffBuckets.forEach((s) => {
-      if (!isAdmin && userBranchId && s.branchId !== userBranchId) return;
+      if (!seesAllBranches(role) && userBranchId && s.branchId !== userBranchId) return;
       if (branchFilter && s.branchId !== branchFilter) return;
 
       // Roll into branch metrics prior to staff-level/search filtering (unless branch itself was filtered)

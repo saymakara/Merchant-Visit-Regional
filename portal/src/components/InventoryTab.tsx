@@ -1,3 +1,4 @@
+import { isViewer } from '../utils/access';
 import { ClearFiltersButton } from './ClearFiltersButton';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -245,6 +246,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   ]);
 
   const isAdminLike = role === 'SUPER_ADMIN' || role === 'ADMIN';
+  const viewOnly = isViewer(role);   // (26 Dec 2026) sees every branch, no row selection and no change button
   const isLight = theme !== 'dark';
   const today = todayPP();
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -570,7 +572,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
 
   const actionButtons = (
     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-      {!showArchivedView && visibleDevices.length > 0 && (
+      {!viewOnly && !showArchivedView && visibleDevices.length > 0 && (
         <motion.button
           whileHover={{ y: -1 }}
           whileTap={{ scale: 0.985 }}
@@ -620,7 +622,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         )}
       </motion.button>
 
-      {!isAdminLike && (
+      {!isAdminLike && !viewOnly && (
         <motion.button
           whileHover={{ y: -1 }}
           whileTap={{ scale: 0.985 }}
@@ -692,7 +694,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     </AnimatePresence>
   );
 
-  const branchFilterControl = isAdminLike ? (
+  const branchFilterControl = isAdminLike || viewOnly ? (
     <select
       value={branchFilter}
       onChange={(e) => {
@@ -810,10 +812,10 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
             </div>
           )}
           <ClearFiltersButton
-            active={!!searchQuery || stageFilter !== 'ALL' || (!lockType && typeFilter !== 'ALL') || batteryFilter !== 'ALL' || midDeviceFilter !== 'ALL' || (isAdminLike && branchFilter !== 'ALL')}
+            active={!!searchQuery || stageFilter !== 'ALL' || (!lockType && typeFilter !== 'ALL') || batteryFilter !== 'ALL' || midDeviceFilter !== 'ALL' || ((isAdminLike || viewOnly) && branchFilter !== 'ALL')}
             onClear={() => {
               onSearchChange(''); onStageFilterChange('ALL'); if (!lockType) onTypeFilterChange('ALL');
-              if (isAdminLike) onBranchFilterChange('ALL');
+              if (isAdminLike || viewOnly) onBranchFilterChange('ALL');
               setBatteryFilter('ALL'); setMidDeviceFilter('ALL'); setCurrentPage(1);
             }}
           />
@@ -955,7 +957,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
           <table className="data-table min-w-[960px]">
             <thead className="glass-table-thead">
               <tr>
-                <th className="w-12 text-center p-0">
+                <th className="w-12 text-center p-0" hidden={viewOnly}>
                   <button
                     type="button"
                     onClick={toggleSelectAll}
@@ -1028,6 +1030,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                     >
                       <td
                         className="w-12 text-center p-0 cursor-pointer select-none"
+                        hidden={viewOnly}
                         onClick={(e) => toggleSelectOne(dev.serial, index, e)}
                       >
                         <button
@@ -1071,7 +1074,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                         {dev.type === 'POS Terminal' && formattedBatterySerial !== 'No battery serial' ? (
                           <div
                             onClick={(e) => {
-                              if (onChangeBattery) {
+                              if (onChangeBattery && !viewOnly) {
                                 e.stopPropagation();
                                 onChangeBattery(dev.serial);
                               }
@@ -1166,9 +1169,9 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                             type="button"
                             onClick={() => onSelectDevice(dev.serial)}
                             className="row-btn"
-                            title="Manage hardware serial"
+                            title={viewOnly ? 'Open hardware serial' : 'Manage hardware serial'}
                           >
-                            Manage
+                            {viewOnly ? 'View' : 'Manage'}
                           </button>
                           {showArchivedView && isAdminLike && onRestoreToDashboard && (
                             <button

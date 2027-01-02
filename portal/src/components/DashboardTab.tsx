@@ -1,3 +1,4 @@
+import { seesAllBranches } from '../utils/access';
 import React, { useState, useMemo, useEffect, useCallback, useRef, useId } from 'react';
 import { useKeptMemo } from '../utils/useKeptMemo';
 import {
@@ -1446,7 +1447,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   const today = todayPP();
   const currentMonth = today.slice(0, 7);
   const isAdminLike = role === 'SUPER_ADMIN' || role === 'ADMIN';
-  const branchScopedId = !isAdminLike ? (selectedBranch || '') : '';
+  const branchScopedId = !seesAllBranches(role) ? (selectedBranch || '') : '';
 
   const [viewMode, setViewMode] = useState<DashViewMode>('MONTH');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => todayPP().slice(0, 7));
@@ -3679,7 +3680,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 <span>Sync</span>
               </button>
 
-              {isAdminLike && (
+              {seesAllBranches(role) && (
                 <>
                   <span className={`w-px h-3.5 ${isLight ? 'bg-slate-200' : 'bg-slate-700'}`} aria-hidden="true" />
                   <button
