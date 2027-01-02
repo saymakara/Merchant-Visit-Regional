@@ -7222,11 +7222,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 </div>
                               </td>
                               <td className="py-2.5 px-1.5 text-center tabular-nums text-slate-600 font-medium whitespace-nowrap">
-                                {isTaskMode ? fmtPts(s.totalPoints) : fmtInt(s.totalTasks)}
+                                {noZero(isTaskMode ? fmtPts(s.totalPoints) : fmtInt(s.totalTasks))}
                               </td>
                               <td className="py-2.5 px-1.5 text-center tabular-nums whitespace-nowrap">
                                 <span className="font-bold text-[#002F4A] text-[13.5px]">
-                                  {isTaskMode ? fmtInt(s.totalTasks) : fmtPts(s.totalPoints)}
+                                  {noZero(isTaskMode ? fmtInt(s.totalTasks) : fmtPts(s.totalPoints))}
                                 </span>
                               </td>
                             </tr>
@@ -7287,11 +7287,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               <TaskPtsCell tasks={b.tasksPerStaff} pts={b.ptsPerStaff} mode={metricMode} align="center" decimalTasks />
                             </td>
                             <td className="py-2.5 px-1.5 text-center tabular-nums text-slate-600 font-medium whitespace-nowrap">
-                              {isTaskMode ? fmtPts(b.totalPoints) : fmtInt(b.totalTasks)}
+                              {noZero(isTaskMode ? fmtPts(b.totalPoints) : fmtInt(b.totalTasks))}
                             </td>
                             <td className="py-2.5 px-1.5 text-center tabular-nums whitespace-nowrap">
                               <span className="font-bold text-[#002F4A] text-[13.5px]">
-                                {isTaskMode ? fmtInt(b.totalTasks) : fmtPts(b.totalPoints)}
+                                {noZero(isTaskMode ? fmtInt(b.totalTasks) : fmtPts(b.totalPoints))}
                               </span>
                             </td>
                           </tr>
@@ -7421,10 +7421,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       <TaskPtsCell tasks={t.tasksPerStaff} pts={t.ptsPerStaff} mode={metricMode} decimalTasks />
                     </span>
                     <span className="text-center tabular-nums font-normal text-slate-800">
-                      {isTaskMode ? fmtPts(t.totalPoints) : fmtInt(t.totalTasks)}
+                      {noZero(isTaskMode ? fmtPts(t.totalPoints) : fmtInt(t.totalTasks))}
                     </span>
                     <span className="text-center tabular-nums font-figure font-normal text-[#002F4A]">
-                      {isTaskMode ? fmtInt(t.totalTasks) : fmtPts(t.totalPoints)}
+                      {noZero(isTaskMode ? fmtInt(t.totalTasks) : fmtPts(t.totalPoints))}
                     </span>
                     <span className="text-center tabular-nums">
                       {t.growthPct === null ? (
@@ -8096,26 +8096,26 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                     return (
                                       <>
                                         <td className="px-1.5 py-2 text-center tabular-nums font-normal text-slate-600 border-l border-slate-200/60 whitespace-nowrap">
-                                          {isTaskMode ? fmtPts(rowPts) : fmtInt(rowTasks)}
+                                          {noZero(isTaskMode ? fmtPts(rowPts) : fmtInt(rowTasks))}
                                         </td>
                                         <td className="px-2 py-2 text-center tabular-nums font-figure font-medium text-[#002F4A] whitespace-nowrap">
-                                          {isTaskMode ? fmtInt(row.total) : fmtPts(row.total)}
+                                          {noZero(isTaskMode ? fmtInt(row.total) : fmtPts(row.total))}
                                         </td>
                                         <td className="px-1.5 py-2 text-center tabular-nums font-normal text-slate-700">
-                                          {fmtPts(row.avgPerMonth)}
+                                          {noZero(fmtPts(row.avgPerMonth))}
                                         </td>
                                       </>
                                     );
                                   })()}
                                   <td className="px-1.5 py-2 text-center tabular-nums font-normal text-slate-500">
-                                    {row.isManagement ? '—' : fmtPts(row.targetPerMonth)}
+                                    {row.isManagement ? '—' : noZero(fmtPts(row.targetPerMonth))}
                                   </td>
                                   <td
                                     className="px-1.5 py-2 text-center tabular-nums font-normal text-slate-900"
                                     title={row.isManagement ? 'Management: no individual field KPI target' : `Cumulative achievement: ${fmtPts(row.total)} / ${fmtPts(row.cumulativeTarget)} across ${trackedMatrixMonthCount} tracked month(s) (Pacing: ${row.pacingPct}%)`}
                                   >
                                     {row.isManagement ? <span className="text-slate-400">—</span> : (
-                                      `${row.targetPct}%`
+                                      noZero(`${row.targetPct}%`)
                                     )}
                                   </td>
                                   <td className="px-2 py-2 text-center whitespace-nowrap">
@@ -8169,7 +8169,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 {fmtPts(monthlyTotals.totalTargetPerMonth)}
                               </td>
                               <td className="px-1.5 py-2.5 text-center tabular-nums font-medium text-slate-900 text-xs">
-                                {monthlyTotals.pct}%
+                                {noZero(`${monthlyTotals.pct}%`)}
                               </td>
                               <td className="px-2 py-2.5 text-center">
                                 <span className="text-[11px] text-slate-500 font-medium">{monthlyMatrixYear} Total</span>
@@ -8375,16 +8375,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
                                     {/* Summary Columns */}
                                     <td className="px-3 py-2 text-center tabular-nums font-normal text-slate-900 border-l border-slate-200/60">
-                                      {fmtDay(row.monthTotalTasks)}
+                                      {noZero(fmtDay(row.monthTotalTasks))}
                                     </td>
                                     <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-700">
-                                      {row.dailyAvg}
+                                      {noZero(String(row.dailyAvg))}
                                     </td>
                                     <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-500" title={`${row.staffCount} staff × ${Math.round((data?.targets?.staffDailyTarget ?? 5) * (monthWorkDaysSummary.workDays > 0 ? monthWorkDaysSummary.workDays : (data?.targets?.workDaysInMonth ?? 21)))} pts (${row.dailyTarget} pts/day)`}>
-                                      {fmtInt(row.target)}
+                                      {noZero(fmtInt(row.target))}
                                     </td>
                                     <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-900" title={`Pacing target so far: ${row.pacingTarget} tasks (${row.pacingPct}% pacing for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`}>
-                                      {row.targetPct}%
+                                      {noZero(`${row.targetPct}%`)}
                                     </td>
                                     <td className="px-3 py-2 text-center whitespace-nowrap">
                                       <RatingBadge rating={row.rating} pacingPct={row.pacingPct} title={`Pacing: ${row.pacingPct}% (${fmtDay(row.monthTotalTasks)} / ${row.pacingTarget} ${dayUnit} pacing target for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`} />
@@ -8435,7 +8435,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 <td className="px-2 py-2.5 text-center tabular-nums font-medium text-slate-900 text-xs">
                                   {(() => {
                                     const totalTarget = sortedDailyBranchRows.reduce((acc, r) => acc + r.target, 0);
-                                    return totalTarget > 0 ? `${Math.round((matrixDayTotals.allGrandTotal / totalTarget) * 100)}%` : '0%';
+                                    return noZero(totalTarget > 0 ? `${Math.round((matrixDayTotals.allGrandTotal / totalTarget) * 100)}%` : '0%');
                                   })()}
                                 </td>
                                 <td className="px-3 py-2.5 text-center">
@@ -8533,10 +8533,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             <span className="text-center tabular-nums"><TaskPtsCell tasks={b.boothTasks} pts={b.boothPoints} mode={metricMode} signed /></span>
                             <span className="text-center tabular-nums"><TaskPtsCell tasks={b.tasksPerStaff} pts={b.ptsPerStaff} mode={metricMode} decimalTasks /></span>
                             <span className="text-center tabular-nums text-slate-600">
-                              {isTaskMode ? `${fmtPts(b.totalPoints)}` : fmtInt(b.totalTasks)}
+                              {noZero(isTaskMode ? fmtPts(b.totalPoints) : fmtInt(b.totalTasks))}
                             </span>
                             <span className="text-right tabular-nums font-figure font-medium text-[#002F4A] whitespace-nowrap pr-1">
-                              {isTaskMode ? fmtInt(b.totalTasks) : fmtPts(b.totalPoints)}
+                              {noZero(isTaskMode ? fmtInt(b.totalTasks) : fmtPts(b.totalPoints))}
                             </span>
                             <span className="min-w-0 pl-1 pr-1.5"><TargetBar pct={b.targetPct} points={b.totalPoints} target={b.effectiveTarget} pacingPct={b.pacingPct} pacingTarget={b.pacingTarget} /></span>
                             <span className="min-w-0 pl-2 flex items-center"><RatingBadge rating={b.rating} pacingPct={b.pacingPct} title={`Pacing: ${b.pacingPct}% (${fmtPts(b.totalPoints)} / ${fmtPts(b.pacingTarget)} pts ${periodPacing.pacingRatio < 1 ? `pacing target for Day ${periodPacing.elapsedWorkDays}/${periodPacing.totalWorkDays}` : 'target for this period'})`} /></span>
@@ -8575,14 +8575,14 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                                 {fmtInt(stMetric.count)} {activeTaskMeta?.unit || 'tasks'} · {fmtPts(stMetric.points)} pts
                                               </span>
                                             )}
-                                            <span className="text-slate-500">POS: {isTaskMode ? fmtInt(s.posTasks) : fmtPts(s.posPoints)}</span>
-                                            <span className="text-slate-500">SB: {isTaskMode ? fmtInt(s.sbTasks) : fmtPts(s.sbPoints)}</span>
-                                            <span className="text-slate-500">KHQR: {isTaskMode ? fmtInt(s.khqrTasks) : fmtPts(s.khqrPoints)}</span>
-                                            <span className="text-slate-500">CC: {isTaskMode ? fmtInt(s.ccTasks) : fmtPts(s.ccPoints)}</span>
-                                            <span className="text-slate-500">MV: {isTaskMode ? fmtInt(s.mvTasks) : fmtPts(s.mvPoints)}</span>
+                                            {(isTaskMode ? s.posTasks : s.posPoints) > 0 && <span className="text-slate-500">POS: {isTaskMode ? fmtInt(s.posTasks) : fmtPts(s.posPoints)}</span>}
+                                            {(isTaskMode ? s.sbTasks : s.sbPoints) > 0 && <span className="text-slate-500">SB: {isTaskMode ? fmtInt(s.sbTasks) : fmtPts(s.sbPoints)}</span>}
+                                            {(isTaskMode ? s.khqrTasks : s.khqrPoints) > 0 && <span className="text-slate-500">KHQR: {isTaskMode ? fmtInt(s.khqrTasks) : fmtPts(s.khqrPoints)}</span>}
+                                            {(isTaskMode ? s.ccTasks : s.ccPoints) > 0 && <span className="text-slate-500">CC: {isTaskMode ? fmtInt(s.ccTasks) : fmtPts(s.ccPoints)}</span>}
+                                            {(isTaskMode ? s.mvTasks : s.mvPoints) > 0 && <span className="text-slate-500">MV: {isTaskMode ? fmtInt(s.mvTasks) : fmtPts(s.mvPoints)}</span>}
                                             {s.boothTasks > 0 && <span className="text-slate-500">Booth: {isTaskMode ? fmtInt(s.boothTasks) : fmtPts(s.boothPoints)}</span>}
                                             <span className="font-medium text-slate-900">
-                                              {isTaskMode ? `${fmtInt(s.totalTasks)} tasks` : `${fmtPts(s.totalPoints)} pts`}
+                                              {(isTaskMode ? s.totalTasks : s.totalPoints) === 0 ? noZero('0') : isTaskMode ? `${fmtInt(s.totalTasks)} tasks` : `${fmtPts(s.totalPoints)} pts`}
                                             </span>
                                           </div>
                                         </div>
@@ -8835,18 +8835,18 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
                           {/* Summary Columns */}
                           <td className="px-3 py-2 text-center tabular-nums font-normal text-slate-900 border-l border-slate-200/60">
-                            {fmtDay(row.monthTotalTasks)}
+                            {noZero(fmtDay(row.monthTotalTasks))}
                           </td>
                           <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-700">
-                            {row.dailyAvg}
+                            {noZero(String(row.dailyAvg))}
                           </td>
                           <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-500">
-                            {row.isManagement ? '—' : fmtInt(row.target)}
+                            {row.isManagement ? '—' : noZero(fmtInt(row.target))}
                           </td>
                           <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-900">
                             {row.isManagement ? <span className="text-slate-400">—</span> : (
                               <span title={`Pacing target so far: ${row.pacingTarget} tasks (${row.pacingPct}% pacing for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`}>
-                                {row.targetPct}%
+                                {noZero(`${row.targetPct}%`)}
                               </span>
                             )}
                           </td>
@@ -8902,9 +8902,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               {fmtInt(totalFieldTarget)}
                             </td>
                             <td className="px-2 py-2.5 text-center tabular-nums font-medium text-slate-900 text-xs">
-                              {totalFieldTarget > 0
+                              {noZero(totalFieldTarget > 0
                                 ? `${Math.round((matrixStaffDayTotals.allGrandTotal / totalFieldTarget) * 100)}%`
-                                : '0%'}
+                                : '0%')}
                             </td>
                           </>
                         );
@@ -9013,10 +9013,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             <span className="text-center tabular-nums"><TaskPtsCell tasks={s.mvTasks} pts={s.mvPoints} mode={metricMode} /></span>
                             <span className="text-center tabular-nums"><TaskPtsCell tasks={s.boothTasks} pts={s.boothPoints} mode={metricMode} signed /></span>
                             <span className="text-center tabular-nums text-slate-600">
-                              {isTaskMode ? fmtPts(s.totalPoints) : fmtInt(s.totalTasks)}
+                              {noZero(isTaskMode ? fmtPts(s.totalPoints) : fmtInt(s.totalTasks))}
                             </span>
                             <span className="text-right tabular-nums font-figure font-medium text-[#002F4A] whitespace-nowrap pr-1">
-                              {isTaskMode ? fmtInt(s.totalTasks) : fmtPts(s.totalPoints)}
+                              {noZero(isTaskMode ? fmtInt(s.totalTasks) : fmtPts(s.totalPoints))}
                             </span>
                             <span className="min-w-0 pl-1 pr-1.5"><TargetBar pct={s.targetPct} points={s.totalPoints} target={s.effectiveTarget} pacingPct={s.pacingPct} pacingTarget={s.pacingTarget} isManagement={s.isManagement} /></span>
                             <span className="min-w-0 pl-2 flex items-center"><RatingBadge rating={s.rating} pacingPct={s.pacingPct} title={`Pacing: ${s.pacingPct}% (${fmtPts(s.totalPoints)} / ${fmtPts(s.pacingTarget)} pts ${periodPacing.pacingRatio < 1 ? `pacing target for Day ${periodPacing.elapsedWorkDays}/${periodPacing.totalWorkDays}` : 'target for this period'})`} /></span>
@@ -9033,12 +9033,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 className="px-4 pb-4 pt-2 bg-slate-50/60 border-t border-slate-100"
                               >
                                 <SubCategoryMiniGrid raw={s} ruleMap={ruleMap} mode={metricMode} highlightCode={activeTaskMeta?.code} />
-                                <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                                  <span>POS rejected: <span className="text-slate-800">{s.posRejected}</span> / {s.posSubmitted}</span>
-                                  <span>Sound Box rejected: <span className="text-slate-800">{s.sbRejected}</span> / {s.sbSubmitted}</span>
-                                  <span>KHQR blocked submits: <span className="text-slate-800">{s.khqrFailed}</span></span>
-                                  <span>Credit Card rejected: <span className="text-slate-800">{s.ccRejected}</span> / {s.ccSubmitted}</span>
-                                </div>
+                                {(s.posRejected > 0 || s.sbRejected > 0 || s.khqrFailed > 0 || s.ccRejected > 0) && <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                                  {s.posRejected > 0 && <span>POS rejected: <span className="text-slate-800">{s.posRejected}</span> / {s.posSubmitted}</span>}
+                                  {s.sbRejected > 0 && <span>Sound Box rejected: <span className="text-slate-800">{s.sbRejected}</span> / {s.sbSubmitted}</span>}
+                                  {s.khqrFailed > 0 && <span>KHQR blocked submits: <span className="text-slate-800">{s.khqrFailed}</span></span>}
+                                  {s.ccRejected > 0 && <span>Credit Card rejected: <span className="text-slate-800">{s.ccRejected}</span> / {s.ccSubmitted}</span>}
+                                </div>}
                               </motion.div>
                             )}
                           </AnimatePresence>
@@ -9178,6 +9178,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 /* ───────────── Custom High-Readability Institutional Chart Tooltips & Axis Ticks ───────────── */
 
 /* ───────────── Helper Sub-Components ───────────── */
+
+/** (2 Jan 2027) A zero is shown as the same grey dash as an empty category. */
+const noZero = (v: string): React.ReactNode => (v === '0' || v === '0%' ? <span className="text-slate-300 font-light select-none">—</span> : v);
 
 const TaskPtsCell: React.FC<{
   tasks?: number;
@@ -9687,7 +9690,7 @@ const TargetBar: React.FC<{
   return (
     // (27 Nov 2026) the percentage only (the bar was removed to save space)
     <div className="min-w-0 text-right" title={tooltip}>
-      <span className="text-[12px] font-figure font-medium tabular-nums text-slate-700 whitespace-nowrap">{pct}%</span>
+      <span className="text-[12px] font-figure font-medium tabular-nums text-slate-700 whitespace-nowrap">{noZero(`${pct}%`)}</span>
     </div>
   );
 });
@@ -9791,9 +9794,12 @@ const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<string, Kp
       });
     }
   }
+  // (2 Jan 2027) only what was done: a box with 0 is not shown
+  const shown = cells.filter((c) => Math.round((isTasks ? c.n : c.pts) * 100) !== 0);
+  if (!shown.length) return <p className="text-xs text-slate-500">No {isTasks ? 'tasks' : 'points'} in this period.</p>;
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-      {cells.map((c) => {
+      {shown.map((c) => {
         const isHi = highlightCode === c.code;
         return (
           <div
